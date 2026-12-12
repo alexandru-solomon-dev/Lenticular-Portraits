@@ -4,6 +4,7 @@ const images = import.meta.glob<string>(['../output/bw-test-sets/*/*.png','../ou
 
 const titles:Record<string,string> = {
   'dial':'Dial', 'portrait-blink':'Portrait blink', 'portrait-shock':'Portrait shock', 'cat-360':'Cat rotation',
+  'portrait-pan':'Portrait pan', 'armillary-stereo':'Armillary sphere (stereo)',
   'alpine-light':'Alpine light','poppy-bloom':'Poppy bloom','hummingbird':'Hummingbird',
   'color-flip':'Cyan / red flip','rgb-step':'RGB step','color-orbit':'Color orbit'
 }
