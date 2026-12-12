@@ -53,7 +53,7 @@ export interface ArtSettings {
   gridX:number; gridY:number; paperCell:number
 }
 export interface SheetTest {
-  cell:number; frames:Frame[]; profile:Profile; guides:GuideMode
+  cell:number; frames:Frame[]; profile:Profile; guides:GuideMode; setId?:string
 }
 // Round shared boundaries once on the full artwork's pixel grid, including the last edge.
 function cellBounds(cell:number, s:ArtSettings, p:Profile) {
