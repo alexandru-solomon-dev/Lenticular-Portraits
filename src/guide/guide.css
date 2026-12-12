@@ -1,0 +1,132 @@
+.lesson-layout {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.55fr) minmax(0, 2.2fr);
+  gap: 20px;
+  align-items: start;
+}
+.lesson-index { padding: 18px 12px; }
+.lesson-index section + section { margin-top: 18px; }
+.lesson-index h2 { margin: 0 10px 6px; font-size: 12px; color: var(--muted); }
+.lesson-index a { display: block; padding: 8px 10px; color: var(--label); border-radius: 6px; text-decoration: none; }
+.lesson-index a[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.lesson-content { padding: clamp(16px,2vw,28px); }
+.lesson-content header h2 { font-size: 25px; letter-spacing: -.6px; }
+.lesson-content header p, .lesson-diagnosis p, .lesson-content figcaption { color: var(--label); line-height: 1.55; }
+.lesson-content header p { margin: 7px 0 20px; }
+.lesson-pair, .lesson-diagnosis { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.lesson-pair figure { margin: 0; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; }
+.sample-label { display: flex; align-items: center; gap: 7px; padding: 9px 12px; font-size: 12px; font-weight: 600; }
+.sample-label svg { width: 15px; height: 15px; }
+.sample-label.expected { background: #21332e; color: #abdec7; }
+.sample-label.fault { background: #362a27; color: #ecc7b4; }
+.guide-diagram, .guide-photo { display: block; width: 100%; height: auto; aspect-ratio: 400/216; }
+.guide-photo { position: relative; overflow: hidden; background: var(--inset); }
+.guide-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 16%; }
+.guide-photo .ghost-copy { position: absolute; inset: 0; transform: translate(5%,2%); opacity: .36; }
+.lesson-content figcaption { padding: 10px 12px; font-size: 13px; }
+.guide-slider { display: flex; align-items: center; gap: 14px; background: var(--inset); padding: 12px 14px; border-radius: 7px; margin-top: 12px; color: var(--label); font-size: 13px; }
+.guide-slider input { flex: 1; min-width: 40px; }
+.guide-slider output { min-width: 34px; font-variant-numeric: tabular-nums; text-align: right; }
+.guide-caption { margin: 9px 0 20px; color: var(--muted); font-size: 12px; }
+.lesson-diagnosis { padding-top: 18px; border-top: 1px solid var(--line); }
+.lesson-diagnosis h3 { font-size: 15px; margin-bottom: 6px; }
+.lesson-diagnosis p { font-size: 13px; }
+.guide-caption a, .lesson-source, .lesson-paging a, .guide-shortcut { color: var(--accent); }
+.lesson-source { display: inline-block; margin-top: 12px; font-size: 12px; }
+.lesson-paging { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+.lesson-paging a { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; font-size: 13px; }
+.lesson-paging svg { width: 15px; height: 15px; }
+.lesson-paging .next { margin-left: auto; }
+.guide-shortcut { display: inline-block; font-size: 13px; }
+.mount-steps + .guide-shortcut { margin: 0 20px 16px; }
+.lesson-index a:hover, .lesson-paging a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media(max-width:900px) {
+  .lesson-layout { grid-template-columns: minmax(155px,.5fr) minmax(0,1.8fr); gap: 12px; }
+}
+@media(max-width:700px) {
+  .lesson-layout { grid-template-columns: 1fr; }
+  .lesson-index { display: flex; flex-wrap: wrap; gap: 12px; padding: 13px; }
+  .lesson-index section { flex: 1; min-width: 85px; }
+  .lesson-index section + section { margin-top: 0; }
+  .lesson-index h2 { margin-left: 0; }
+  .lesson-index a { font-size: 12px; padding: 6px 2px; }
+  .lesson-pair, .lesson-diagnosis { grid-template-columns: 1fr; }
+  .top-inner nav button { padding: 8px 4px; font-size: 12px; }
+}
+
+.page-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.a4-pair { margin-top: 14px; }
+.guide-related { margin-top: 12px; }
+.full-page-stage {
+  padding: 14px;
+  display: grid;
+  place-items: center;
+  background: #17171c;
+}
+.a4-sample {
+  display: block;
+  width: min(100%, 260px);
+  height: auto;
+  background: white;
+  box-shadow: 0 3px 10px #0005;
+}
+@media(max-width:700px) {
+  .lesson-layout .a4-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .a4-pair .full-page-stage { padding: 6px; }
+  .a4-pair .sample-label, .a4-pair figcaption { padding: 7px; font-size: 12px; }
+}
+.reading-controls, .reading-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.reading-spread {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1.8fr);
+  align-items: start;
+  gap: 18px;
+  margin: 17px 0;
+}
+.reading-spread figure { margin: 0; }
+.reading-spread canvas { display: block; width: 100%; height: auto; background: white; }
+.sheet-reading .reading-spread figcaption { padding: 0 0 7px; color: var(--muted); font-size: 12px; }
+.reading-result, .reading-steps p { margin-top: 8px; color: var(--label); font-size: 13px; line-height: 1.55; }
+.reading-steps { border-top: 1px solid var(--line); padding: 18px 0; }
+.sheet-reading .lesson-source { margin-left: 15px; }
+@media(max-width:760px) {
+  .reading-spread, .reading-steps { grid-template-columns: 1fr; }
+  .reading-spread > figure { width: min(180px, 70%); margin: 0 auto; }
+}
+.pattern-reference, .pattern-cases {
+  display: grid;
+  gap: 16px;
+}
+.pattern-reference {
+  grid-template-columns: minmax(145px, 0.75fr) minmax(0, 1.5fr);
+  align-items: center;
+  padding: 16px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 22px;
+}
+.pattern-atlas figure { margin: 0; }
+.pattern-reference img { display: block; width: 100%; max-height: 270px; object-fit: contain; }
+.pattern-reference figcaption { text-align: center; }
+.pattern-atlas p { color: var(--label); font-size: 13px; line-height: 1.55; }
+.pattern-atlas h3 { font-size: 16px; }
+.pattern-reference p, .pattern-intro, .pattern-summary p { margin-top: 8px; }
+.pattern-cases { margin-top: 14px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.pattern-cases section { padding: 13px; border: 1px solid var(--line); border-radius: 9px; }
+.pitch-chart { display: block; width: 100%; height: auto; margin: 10px 0; }
+.pattern-cases p + p { margin-top: 8px; }
+.pattern-summary { margin: 18px 0 12px; padding: 16px; border-left: 3px solid var(--accent); background: var(--inset); }
+.pattern-crosslink { margin: 0 0 16px; }
+@media (max-width: 760px) {
+  .pattern-reference, .pattern-cases { grid-template-columns: 1fr; }
+}

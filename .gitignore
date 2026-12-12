@@ -1,0 +1,6 @@
+node_modules/
+.pnpm-store/
+tmp/
+caddy.exe
+.studio-host.json
+

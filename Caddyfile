@@ -1,0 +1,7 @@
+{$STUDIO_HOST} {
+	root * ./dist
+	basic_auth {
+		studio {$STUDIO_PASSWORD_HASH}
+	}
+	file_server
+}
