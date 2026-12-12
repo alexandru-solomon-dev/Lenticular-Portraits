@@ -36,7 +36,7 @@ function App(){
   const [modal,open]=useState<''|'guide'|'profile'|'results'>('')
   const [fine,setFine]=useState(false),[center,setCenter]=useState(pitch(p)),[views,setViews]=useState(2)
   const [zoom,setZoom]=useState(1),[frames,setFrames]=useState<Frame[]>([])
-  const [settings,setSettings]=useState<ArtSettings>({width:190,height:277,mode:'grid',stripAt:40,guides:'auto',gridX:3,gridY:3,sourceCell:1,paperCell:null})
+  const [settings,setSettings]=useState<ArtSettings>({width:190,height:277,mode:'grid',stripAt:40,guides:'auto',gridX:3,gridY:3,paperCell:1})
   const [progress,setProgress]=useState<number|null>(null),[message,say]=useState(''),[storageError,storageFailed]=useState(false)
   const [mx,setMx]=useState(''),[my,setMy]=useState(''),[rx,setRx]=useState(''),[ry,setRy]=useState(''),[winner,setWinner]=useState<number|null>(null)
   const [draft,setDraft]=useState(p.name)
@@ -67,7 +67,7 @@ function App(){
       if(tab==='cal' && (center+(fine?0.05:0.5))*2>p.ppi) throw Error('Increase output PPI to sample both stripes of every pitch band.')
       const blob=tab==='cal'?await calibrationPdf(marks,setProgress):await artworkPdf(frames,p,settings,setProgress)
       const output=settings.mode==='grid'
-        ? `grid-${settings.gridX}x${settings.gridY}-crop-${settings.sourceCell}-cell-${settings.paperCell??settings.sourceCell}` : settings.mode
+        ? `grid-${settings.gridX}x${settings.gridY}-cell-${settings.paperCell}` : settings.mode
       saveFile(blob,`lenticular-${tab==='cal'?(fine?'fine':'coarse')+'-calibration':output}-${p.ppi}ppi-A4.pdf`)
       say('PDF ready. Print on A4 at Actual size (100%).')
     }catch(e){say((e as Error).message||'Export failed. Try a smaller proof.')}

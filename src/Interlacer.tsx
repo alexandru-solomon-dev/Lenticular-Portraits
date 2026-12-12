@@ -1,7 +1,7 @@
-import { useRef, useState, useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useRef, useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop, Plus } from 'lucide-react'
-import { imageRect, makeId, pitch, saveFile, type Frame, type Profile } from './model'
-import { alignmentGuides, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode } from './pdf'
+import { makeId, pitch, saveFile, type Frame, type Profile } from './model'
+import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode } from './pdf'
 import { testSets } from './testSets'
 import { NumberField } from './ui'
 
@@ -11,11 +11,11 @@ export function Interlacer({frames,setFrames,p,settings,change,error}:{frames:Fr
   const [setId,chooseSet]=useState(Object.keys(testSets)[0])
   const opening=useRef(false)
   const index=Math.min(current,Math.max(0,frames.length-1))
-  const f=frames[index],g=geometry(settings,p)
-  const guides = alignmentGuides(g,p,settings.guides)
+  const f=frames[index],g=useMemo(()=>geometry(settings,p),[settings,p])
+  const guides = useMemo(()=>alignmentGuides(g,p,settings.guides),[g,p,settings.guides])
   const edges = p.axis==='vertical' ? 'top and bottom' : 'left and right'
   const proofHelp = {
-    grid: 'Print one numbered part of the artwork at full scale. Refeed the sheet to use another cell.',
+    grid: 'Choose a paper cell to print the whole image inside it. Refeed the sheet to use another cell.',
     strip: 'Prints an 18 mm slice at final scale. Move the strip through a feature such as the eyes to check alignment across the print.',
     full: 'Prints the artwork at the dimensions below. A margin gives the printer and mounting guides room at the edges.'
   }
@@ -23,7 +23,7 @@ export function Interlacer({frames,setFrames,p,settings,change,error}:{frames:Fr
   const cells=Array.from({length:settings.gridX*settings.gridY},(_,i)=>i+1)
   function resizeGrid(gridX:number,gridY:number) {
     const count=gridX*gridY
-    patch({gridX,gridY,sourceCell:Math.min(settings.sourceCell,count),paperCell:settings.paperCell===null?null:Math.min(settings.paperCell,count)})
+    patch({gridX,gridY,paperCell:Math.min(settings.paperCell,count)})
   }
   async function downloadIndex() {
     try {
@@ -33,12 +33,14 @@ export function Interlacer({frames,setFrames,p,settings,change,error}:{frames:Fr
   const update=(v:Partial<Frame>)=>setFrames(list=>list.map(t=>t.id===f.id?{...t,...v}:t))
   useEffect(()=>{
     if(!canvas.current||!f)return
-    const c=canvas.current;c.width=600;c.height=Math.min(2600,Math.max(1,Math.round(c.width*settings.height/settings.width)))
+    const c=canvas.current,scale=Math.min(600/g.cols,2600/g.rows)
+    c.width=Math.max(1,Math.round(g.cols*scale));c.height=Math.max(1,Math.round(g.rows*scale))
     const ctx=c.getContext('2d')!
-    function draw(frame:Frame){const r=imageRect(frame,c.width,c.height);ctx.drawImage(frame.image,r.x,r.y,r.width,r.height)}
-    ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);draw(f)
+    ctx.scale(c.width/g.cols,c.height/g.rows)
+    function draw(frame:Frame){const r=artworkRect(frame,g,guides);ctx.drawImage(frame.image,r.x,r.y,r.width,r.height)}
+    ctx.fillStyle='white';ctx.fillRect(0,0,g.cols,g.rows);draw(f)
     if(index>0 && opacity>0){ctx.globalAlpha=opacity/100;draw(frames[index-1]);ctx.globalAlpha=1}
-  },[frames,f,index,settings.width,settings.height,opacity])
+  },[frames,f,index,g,guides,opacity])
   async function loadViews(files:FileList|null,library=false) {
     if(opening.current || (!library&&!files?.length))return
     opening.current=true
@@ -82,8 +84,7 @@ export function Interlacer({frames,setFrames,p,settings,change,error}:{frames:Fr
     {settings.mode==='strip'&&<label className="field">Strip position <input type="range" value={settings.stripAt} onChange={e=>patch({stripAt:+e.target.value})}/></label>}
     {settings.mode==='grid'&&<>
       <div className="pair"><NumberField label="Columns (X)" value={settings.gridX} min={1} max={12} onChange={n=>resizeGrid(n,settings.gridY)}/><NumberField label="Rows (Y)" value={settings.gridY} min={1} max={12} onChange={n=>resizeGrid(settings.gridX,n)}/></div>
-      <div className="pair"><label className="field">Image cell<select aria-label="Image cell" value={settings.sourceCell} onChange={e=>patch({sourceCell:+e.target.value})}>{cells.map(n=><option key={n}>{n}</option>)}</select></label>
-      <label className="field">Paper cell<select aria-label="Paper cell" value={settings.paperCell??'same'} onChange={e=>patch({paperCell:e.target.value==='same'?null:+e.target.value})}><option value="same">Match image cell</option>{cells.map(n=><option key={n}>{n}</option>)}</select></label></div>
+      <label className="field">Paper cell<select aria-label="Paper cell" value={settings.paperCell} onChange={e=>patch({paperCell:+e.target.value})}>{cells.map(n=><option key={n}>{n}</option>)}</select></label>
       <button className="btn" onClick={()=>void downloadIndex()}>Export numbered index PDF</button>
       <p className="hint">Print the index once at 100%. Keep the same artwork size and grid. Refeed with the same face and leading edge, then export your proof to an unused paper cell.</p>
     </>}
@@ -95,12 +96,14 @@ export function Interlacer({frames,setFrames,p,settings,change,error}:{frames:Fr
     <p className="hint">Printed area {g.printW.toFixed(1)} × {g.printH.toFixed(1)} mm on A4.</p>
     </div></section></aside>
     <div className="stack"><section className="card"><div className="card-head"><Layers3/><h2>View alignment</h2><span className="tag">{frames.length} views</span></div>
-    <div className="art-stage grid-bg">{f?<div className="art-image" style={{aspectRatio:settings.width+'/'+settings.height}}><canvas ref={canvas}/>{settings.mode==='strip'&&<span className="crop-band" style={{left:g.left/g.cols*100+'%',top:g.top/g.rows*100+'%',width:g.cutW/g.cols*100+'%',height:g.cutH/g.rows*100+'%'}}/>}
-    {settings.mode==='grid'&&<div className="image-grid" role="group" aria-label="Choose image cell" style={{gridTemplateColumns:`repeat(${settings.gridX},1fr)`,gridTemplateRows:`repeat(${settings.gridY},1fr)`}}>{cells.map(n=><button key={n} aria-label={'Image cell '+n} aria-pressed={settings.sourceCell===n} onClick={()=>patch({sourceCell:n})}><span>{n}</span></button>)}</div>}
+    <div className="art-stage grid-bg">{f?<div className="art-image" style={{aspectRatio:g.grid?'210 / 297':settings.width+'/'+settings.height}}>
+    <div className="art-content" style={g.grid?{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%',width:g.w/210*100+'%',height:g.h/297*100+'%'}:undefined}><canvas ref={canvas}/>{settings.mode==='strip'&&<span className="crop-band" style={{left:g.left/g.cols*100+'%',top:g.top/g.rows*100+'%',width:g.cutW/g.cols*100+'%',height:g.cutH/g.rows*100+'%'}}/>}
     {guides.rails.map((rail,i)=><span key={i} aria-hidden="true" className={'rail-preview '+p.axis} style={{
       left:(g.left/g.cols+rail.x/g.w)*100+'%',top:(g.top/g.rows+rail.y/g.h)*100+'%',
       width:rail.w/g.w*100+'%',height:rail.h/g.h*100+'%'
-    }}/>)}</div>:<div className="empty-art"><div className="empty-icon"><Scan/></div><h3>Add your first two views</h3><p>Use aligned portraits or a sequence of camera angles.</p><button className="btn" onClick={()=>input.current?.click()}><Plus size={15}/>Choose images</button></div>}</div>
+    }}/>)}</div>
+    {g.grid&&<div className="image-grid" role="group" aria-label="Choose paper cell" style={{inset:`${(297-settings.height)/2/297*100}% ${(210-settings.width)/2/210*100}%`,gridTemplateColumns:`repeat(${settings.gridX},1fr)`,gridTemplateRows:`repeat(${settings.gridY},1fr)`}}>{cells.map(n=><button key={n} aria-label={'Paper cell '+n} aria-pressed={settings.paperCell===n} onClick={()=>patch({paperCell:n})}><span>{n}</span></button>)}</div>}
+    </div>:<div className="empty-art"><div className="empty-icon"><Scan/></div><h3>Add your first two views</h3><p>Use aligned portraits or a sequence of camera angles.</p><button className="btn" onClick={()=>input.current?.click()}><Plus size={15}/>Choose images</button></div>}</div>
     <div className="preview-foot"><span>{f?'View '+(index+1)+' of '+frames.length:'No source images'}</span>{frames.length>1&&<input aria-label="Scrub views" type="range" min="0" max={frames.length-1} value={index} onChange={e=>select(+e.target.value)}/>}</div></section>
     {guides.rails.length>0&&<section className="card"><div className="card-head"><Scan/><h2>Mounting alignment</h2></div>
       <ol className="mount-steps"><li>Place the smooth side of the lens against the print. Cover both striped guides at the {edges} and line up the ridges with the fine stripes.</li>

@@ -50,25 +50,24 @@ export type Output='grid'|'strip'|'full'
 export type GuideMode = 'auto' | 'inside' | 'off'
 export interface ArtSettings {
   width:number; height:number; mode:Output; stripAt:number; guides:GuideMode
-  gridX:number; gridY:number; sourceCell:number; paperCell:number | null
+  gridX:number; gridY:number; paperCell:number
 }
 // Round shared boundaries once on the full artwork's pixel grid, including the last edge.
-function cellBounds(cell:number, s:ArtSettings, cols:number, rows:number) {
+function cellBounds(cell:number, s:ArtSettings, p:Profile) {
+  const cols=mmToPx(s.width,p.ppi),rows=mmToPx(s.height,p.ppi)
   const column=(cell-1)%s.gridX, row=Math.floor((cell-1)/s.gridX)
   const left=Math.round(column*cols/s.gridX), top=Math.round(row*rows/s.gridY)
-  return {left,top,width:Math.round((column+1)*cols/s.gridX)-left,height:Math.round((row+1)*rows/s.gridY)-top}
+  const width=Math.round((column+1)*cols/s.gridX)-left,height=Math.round((row+1)*rows/s.gridY)-top
+  return {cols:width,rows:height,w:width*s.width/cols,h:height*s.height/rows,
+    pageX:(210-s.width)/2+left*s.width/cols,pageY:(297-s.height)/2+top*s.height/rows}
 }
 export function geometry(s:ArtSettings,p:Profile) {
   const w=s.width,h=s.height
   const cols=mmToPx(w,p.ppi),rows=mmToPx(h,p.ppi)
   const vertical=p.axis==='vertical'
   if(s.mode==='grid') {
-    const source=cellBounds(s.sourceCell,s,cols,rows)
-    const target=cellBounds(s.paperCell??s.sourceCell,s,cols,rows)
-    // Adjacent cells can differ by one pixel. Trim to fit when reusing another slot.
-    const cutW=Math.min(source.width,target.width),cutH=Math.min(source.height,target.height)
-    return {w,h,cols,rows,cutW,cutH,left:source.left,top:source.top,
-      printW:cutW*w/cols,printH:cutH*h/rows,pageX:(210-w)/2+target.left*w/cols,pageY:(297-h)/2+target.top*h/rows,grid:true}
+    const cell=cellBounds(s.paperCell,s,p)
+    return {...cell,cutW:cell.cols,cutH:cell.rows,left:0,top:0,printW:cell.w,printH:cell.h,grid:true}
   }
   const cutW=s.mode==='strip'&&!vertical?Math.min(cols,mmToPx(18,p.ppi)):cols
   const cutH=s.mode==='strip'&&vertical?Math.min(rows,mmToPx(18,p.ppi)):rows
@@ -79,11 +78,8 @@ export function geometry(s:ArtSettings,p:Profile) {
 
 export async function gridIndexPdf(s:ArtSettings,p:Profile) {
   const pdf=await createPage('A4 proof grid index | Lenticular Studio')
-  const g=geometry(s,p)
   for(let cell=1;cell<=s.gridX*s.gridY;cell++) {
-    const rect=cellBounds(cell,s,g.cols,g.rows)
-    const x=(210-g.w)/2+rect.left*g.w/g.cols, y=(297-g.h)/2+rect.top*g.h/g.rows
-    const w=rect.width*g.w/g.cols,h=rect.height*g.h/g.rows
+    const {pageX:x,pageY:y,w,h}=cellBounds(cell,s,p)
     pdf.page.drawRectangle({x:pt(x),y:pt(297-y-h),width:pt(w),height:pt(h),borderWidth:pt(0.12),borderColor:grayscale(0.76)})
     const size=Math.min(3.5,h*0.55,w*0.46)
     pdf.page.drawText(String(cell),{x:pt(x+Math.min(1.5,w*0.06)),y:pt(297-y-size-Math.min(1,h*0.06)),size:pt(size),color:grayscale(0.57)})
@@ -107,9 +103,20 @@ export function alignmentGuides(g:ReturnType<typeof geometry>, p:Profile, mode:G
   return { inside, rails }
 }
 
+// Grid proofs reserve space for the lens guides before fitting each whole source view.
+export function artworkRect(f:Frame,g:ReturnType<typeof geometry>,guides:ReturnType<typeof alignmentGuides>) {
+  if(!g.grid) return imageRect(f,g.cols,g.rows)
+  const [first,last]=guides.rails
+  const insetX=last?.x>0 ? first.w*g.cols/g.w : 0
+  const insetY=last?.y>0 ? first.h*g.rows/g.h : 0
+  const rect=imageRect(f,g.cols-2*insetX,g.rows-2*insetY,'contain')
+  return {...rect,x:rect.x+insetX,y:rect.y+insetY}
+}
+
 export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress:(n:number)=>void) {
   if(frames.length<2 || pitch(p)*frames.length>p.ppi) throw Error('Choose fewer views or a higher output PPI to allow at least one pixel per view.')
   const g=geometry(s,p)
+  const guides=alignmentGuides(g,p,s.guides)
   const pdf=await createPage('Interlaced portrait | Lenticular Studio')
   const canvas=document.createElement('canvas')
   canvas.width=g.cutW
@@ -127,7 +134,7 @@ export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress
     canvas.height=height
     const result=new Uint8Array(g.cutW*height*3)
     for(const [i,f] of frames.entries()) {
-      const r=imageRect(f,g.cols,g.rows)
+      const r=artworkRect(f,g,guides)
       ctx.fillStyle='white';ctx.fillRect(0,0,g.cutW,height)
       ctx.imageSmoothingQuality='high'
       ctx.drawImage(f.image,r.x-g.left,r.y-g.top-row,r.width,r.height)
@@ -148,7 +155,6 @@ export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress
   await writer.close()
   pdf.embed(new Uint8Array(await compressed),g.cutW,g.cutH,false,pageX,pageY,g.printW,g.printH)
   canvas.width=canvas.height=1
-  const guides = alignmentGuides(g,p,s.guides)
   if (guides.rails.length) {
     // The pattern is constant along each ridge. Reuse the artwork's pixel grid
     // across ridges and its fractional phase, including the proof crop offset.

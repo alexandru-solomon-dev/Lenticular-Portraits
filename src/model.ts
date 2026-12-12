@@ -41,8 +41,9 @@ export interface Frame {
   x: number
   y: number
 }
-export function imageRect(f: Frame, w: number, h: number) {
-  const scale = Math.max(w / f.image.naturalWidth, h / f.image.naturalHeight) * f.zoom
+export function imageRect(f: Frame, w: number, h: number, fit:'cover'|'contain'='cover') {
+  const fitScale = fit==='contain' ? Math.min : Math.max
+  const scale = fitScale(w / f.image.naturalWidth, h / f.image.naturalHeight) * f.zoom
   const width = f.image.naturalWidth * scale, height = f.image.naturalHeight * scale
   return { x: (w-width)*(f.x+1)/2, y: (h-height)*(f.y+1)/2, width, height }
 }
