@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, useMemo, type Dispatch, type SetStateActio
 import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop, Plus } from 'lucide-react'
 import { makeId, pitch, saveFile, type Frame, type Profile } from './model'
 import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode, type SheetTest } from './pdf'
-import { testSets } from './testSets'
+import { setGroups, testSets } from './testSets'
 import { NumberField } from './ui'
 
 function PlacedTest({test,layout}:{test:SheetTest;layout:ArtSettings}) {
@@ -110,7 +110,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
   return <div className={grid?"work-grid grid-workspace":"work-grid"}><aside className="stack">
     <section className="card"><div className="card-head"><Images/><h2>{grid?'Source views · cell '+settings.paperCell:'Source views'}</h2><span className="count">{frames.length}</span></div>
     <div className="card-body"><input type="file" ref={input} accept="image/*" multiple hidden onChange={e=>void loadViews(e.target.files)}/>
-    {!grid&&<div className="set-picker"><label className="field">Black-and-white test sets<select aria-label="Black-and-white test sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{Object.entries(testSets).map(([key,set])=><option value={key} key={key}>{set.title} · {set.images.length} views</option>)}</select></label>
+    {!grid&&<div className="set-picker"><label className="field">Image sets<select aria-label="Image sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{setGroups.map(group=><optgroup label={group.title} key={group.title}>{group.sets.map(([key,set])=><option value={key} key={key}>{set.title} · {set.images.length} views</option>)}</optgroup>)}</select></label>
       <button className="btn" disabled={loading} onClick={()=>void loadViews(null,setId)}>{frames.length?'Replace views with set':'Load set'}</button></div>}
     <button className={'drop '+(drag?'drag':'')} disabled={loading} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadViews(e.dataTransfer.files)}}><ImagePlus size={24}/><strong>{loading?'Opening images…':'Add images'}</strong><small>Choose files or drop them here</small></button>
     <p className="hint">Arrange views in the order they should appear as you tilt. For a look-around, add consecutive camera angles from one side of the subject to the other.</p>
@@ -147,9 +147,9 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
     {grid&&<div className="cell-library"><div className="cell-library-head"><strong>Set for cell {settings.paperCell}</strong>
       {selected&&<button className="btn" disabled={loading} onClick={()=>{writeCell(selected.cell,t=>({...t,frames:[]}));select(0);blend(0)}}>Clear cell</button>}</div>
       <p className="hint">Click a cell, then choose its set.</p>
-      <div className="cell-choices" role="group" aria-label={'Set for cell '+settings.paperCell}>{Object.entries(testSets).map(([id,set])=>
+      {setGroups.map(group=><div className="set-group" key={group.title}><h3>{group.title}</h3><div className="cell-choices" role="group" aria-label={group.title}>{group.sets.map(([id,set])=>
         <button key={id} disabled={loading} aria-pressed={selected?.setId===id} aria-label={set.title+' · '+set.images.length+' views'} onClick={()=>void loadViews(null,id)}>
-        <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div>
+        <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div></div>)}
       {selected&&selected.profile!==activeProfile&&<button className="btn" onClick={()=>writeCell(selected.cell,t=>({...t,profile:activeProfile}))}>Apply current print profile to cell {selected.cell}</button>}
       {sheet.some(t=>t.frames.length<2||pitch(t.profile)*t.frames.length>t.profile.ppi)&&<p className="hint" role="status">Check cells {sheet.filter(t=>t.frames.length<2||pitch(t.profile)*t.frames.length>t.profile.ppi).map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
     </div>}

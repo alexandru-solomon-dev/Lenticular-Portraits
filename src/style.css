@@ -67,6 +67,7 @@ dialog{background:var(--surface);max-width:min(480px,calc(100vw - 30px));max-hei
 .cell-library{padding:14px 18px;display:grid;gap:8px;border-top:1px solid var(--line)}
 .cell-library-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cell-library-head strong{font-size:14px}
+.set-group h3{margin:4px 0 6px;font-size:12px;color:var(--muted);font-weight:600}
 .cell-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px}
 .cell-choices button{min-width:0;padding:5px 8px;justify-content:flex-start;text-align:left;background:var(--control);border:1px solid var(--line);border-radius:6px;font-size:12px}
 .cell-choices button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}
