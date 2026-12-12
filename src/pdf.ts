@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, StandardFonts, drawObject, pushGraphicsState, popGraphicsState, concatTransformationMatrix, PrintScaling } from 'pdf-lib'
+import { PDFDocument, grayscale, StandardFonts, drawObject, pushGraphicsState, popGraphicsState, concatTransformationMatrix, PrintScaling } from 'pdf-lib'
 import type { Mark } from './calibration'
 import { imageRect, mmToPx, pitch, viewIndex, type Frame, type Profile } from './model'
 
@@ -46,18 +46,49 @@ export async function calibrationPdf(marks:Mark[],progress:(n:number)=>void) {
   }
   return pdf.finish()
 }
-export type Output='small'|'strip'|'full'
+export type Output='grid'|'strip'|'full'
 export type GuideMode = 'auto' | 'inside' | 'off'
-export interface ArtSettings { width:number; height:number; mode:Output; stripAt:number; guides:GuideMode }
+export interface ArtSettings {
+  width:number; height:number; mode:Output; stripAt:number; guides:GuideMode
+  gridX:number; gridY:number; sourceCell:number; paperCell:number | null
+}
+// Round shared boundaries once on the full artwork's pixel grid, including the last edge.
+function cellBounds(cell:number, s:ArtSettings, cols:number, rows:number) {
+  const column=(cell-1)%s.gridX, row=Math.floor((cell-1)/s.gridX)
+  const left=Math.round(column*cols/s.gridX), top=Math.round(row*rows/s.gridY)
+  return {left,top,width:Math.round((column+1)*cols/s.gridX)-left,height:Math.round((row+1)*rows/s.gridY)-top}
+}
 export function geometry(s:ArtSettings,p:Profile) {
-  const scale=s.mode==='small'?Math.min(1,65/s.width,90/s.height):1
-  const w=s.width*scale,h=s.height*scale
+  const w=s.width,h=s.height
   const cols=mmToPx(w,p.ppi),rows=mmToPx(h,p.ppi)
   const vertical=p.axis==='vertical'
+  if(s.mode==='grid') {
+    const source=cellBounds(s.sourceCell,s,cols,rows)
+    const target=cellBounds(s.paperCell??s.sourceCell,s,cols,rows)
+    // Adjacent cells can differ by one pixel. Trim to fit when reusing another slot.
+    const cutW=Math.min(source.width,target.width),cutH=Math.min(source.height,target.height)
+    return {w,h,cols,rows,cutW,cutH,left:source.left,top:source.top,
+      printW:cutW*w/cols,printH:cutH*h/rows,pageX:(210-w)/2+target.left*w/cols,pageY:(297-h)/2+target.top*h/rows,grid:true}
+  }
   const cutW=s.mode==='strip'&&!vertical?Math.min(cols,mmToPx(18,p.ppi)):cols
   const cutH=s.mode==='strip'&&vertical?Math.min(rows,mmToPx(18,p.ppi)):rows
   const left=Math.round((cols-cutW)*s.stripAt/100),top=Math.round((rows-cutH)*s.stripAt/100)
-  return {w,h,cols,rows,cutW,cutH,left,top,printW:w*cutW/cols,printH:h*cutH/rows}
+  const printW=w*cutW/cols,printH=h*cutH/rows
+  return {w,h,cols,rows,cutW,cutH,left,top,printW,printH,pageX:(210-printW)/2,pageY:(297-printH)/2,grid:false}
+}
+
+export async function gridIndexPdf(s:ArtSettings,p:Profile) {
+  const pdf=await createPage('A4 proof grid index | Lenticular Studio')
+  const g=geometry(s,p)
+  for(let cell=1;cell<=s.gridX*s.gridY;cell++) {
+    const rect=cellBounds(cell,s,g.cols,g.rows)
+    const x=(210-g.w)/2+rect.left*g.w/g.cols, y=(297-g.h)/2+rect.top*g.h/g.rows
+    const w=rect.width*g.w/g.cols,h=rect.height*g.h/g.rows
+    pdf.page.drawRectangle({x:pt(x),y:pt(297-y-h),width:pt(w),height:pt(h),borderWidth:pt(0.12),borderColor:grayscale(0.76)})
+    const size=Math.min(3.5,h*0.55,w*0.46)
+    pdf.page.drawText(String(cell),{x:pt(x+Math.min(1.5,w*0.06)),y:pt(297-y-size-Math.min(1,h*0.06)),size:pt(size),color:grayscale(0.57)})
+  }
+  return pdf.finish()
 }
 
 // Guide rectangles are measured from the upper-left corner of the exported crop.
@@ -66,12 +97,13 @@ export function alignmentGuides(g:ReturnType<typeof geometry>, p:Profile, mode:G
   const vertical = p.axis === 'vertical'
   const margin = vertical ? (297 - g.printH) / 2 : (210 - g.printW) / 2
   const depth = 3
-  const inside = mode === 'inside' || margin < depth + 1 + 5
+  const inside = g.grid || mode === 'inside' || margin < depth + 1 + 5
   const span = vertical ? g.printH : g.printW
-  const ends = inside ? [0, span - depth] : [-1 - depth, span + 1]
+  const railDepth = Math.min(depth,span/4)
+  const ends = inside ? [0, span - railDepth] : [-1 - railDepth, span + 1]
   const rails = mode === 'off' ? [] : ends.map(offset => vertical
-    ? { x: 0, y: offset, w: g.printW, h: depth }
-    : { x: offset, y: 0, w: depth, h: g.printH })
+    ? { x: 0, y: offset, w: g.printW, h: railDepth }
+    : { x: offset, y: 0, w: railDepth, h: g.printH })
   return { inside, rails }
 }
 
@@ -85,7 +117,7 @@ export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress
   const vertical=p.axis==='vertical'
   const effectivePpi=vertical?g.cols*25.4/g.w:g.rows*25.4/g.h
   const indices=Uint16Array.from({length:vertical?g.cutW:g.cutH},(_,i)=>viewIndex(i+(vertical?g.left:g.top),pitch(p),effectivePpi,frames.length))
-  const pageX=(210-g.printW)/2,pageY=(297-g.printH)/2
+  const {pageX,pageY}=g
   const compressor=new CompressionStream('deflate')
   const writer=compressor.writable.getWriter()
   const compressed=new Response(compressor.readable).arrayBuffer()
@@ -129,7 +161,7 @@ export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress
     }
   }
   const inkTop = pageY + Math.min(0,...guides.rails.map(r=>r.y))
-  if(inkTop>=18) {
+  if(!g.grid && inkTop>=18) {
     pdf.label(12,10,`LENTICULAR STUDIO   /   ${s.mode.toUpperCase()}   /   ${pitch(p)} LPI   /   ${p.ppi} PPI   /   ${frames.length} views`,3,true)
     pdf.label(12,16,'A4 - Actual size (100%). Disable fit, shrink and borderless expansion.',2.7)
     if (guides.rails.length && inkTop >= 25) {
