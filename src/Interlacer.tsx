@@ -1,12 +1,13 @@
 import { useRef, useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop, Plus } from 'lucide-react'
-import { makeId, pitch, saveFile, type Frame, type Profile } from './model'
+import { makeId, printPlan, saveFile, type Frame, type Profile } from './model'
+import { PrintSetup } from './PrintSetup'
 import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode, type SheetTest } from './pdf'
 import { setGroups, testSets } from './testSets'
 import { NumberField } from './ui'
 
 function PlacedTest({test,layout}:{test:SheetTest;layout:ArtSettings}) {
-  const g=geometry({...layout,paperCell:test.cell},test.profile)
+  const g=geometry({...layout,paperCell:test.cell},test.profile,test.frames.length)
   const guides=alignmentGuides(g,test.profile,test.guides)
   const frame=test.frames[0],r=artworkRect(frame,g,guides)
   return <div className="placed-test" style={{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%',width:g.w/210*100+'%',height:g.h/297*100+'%'}}>
@@ -15,7 +16,21 @@ function PlacedTest({test,layout}:{test:SheetTest;layout:ArtSettings}) {
   </div>
 }
 
-export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,change,sheet,setSheet,loading,setLoading,error}:{frames:Frame[];setStandaloneFrames:Dispatch<SetStateAction<Frame[]>>;activeProfile:Profile;settings:ArtSettings;change:(s:ArtSettings)=>void;sheet:SheetTest[];setSheet:Dispatch<SetStateAction<SheetTest[]>>;loading:boolean;setLoading:(value:boolean)=>void;error:(s:string)=>void}) {
+interface InterlacerProps {
+  frames:Frame[]
+  setStandaloneFrames:Dispatch<SetStateAction<Frame[]>>
+  activeProfile:Profile
+  updateProfile:(p:Profile)=>void
+  compare?:()=>void
+  settings:ArtSettings
+  change:(s:ArtSettings)=>void
+  sheet:SheetTest[]
+  setSheet:Dispatch<SetStateAction<SheetTest[]>>
+  loading:boolean
+  setLoading:(value:boolean)=>void
+  error:(s:string)=>void
+}
+export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfile,compare,settings,change,sheet,setSheet,loading,setLoading,error}:InterlacerProps) {
   const [current,select]=useState(0), [opacity,blend]=useState(0),[drag,setDrag]=useState(false)
   const input=useRef<HTMLInputElement>(null),canvas=useRef<HTMLCanvasElement>(null)
   const [setId,chooseSet]=useState(Object.keys(testSets)[0])
@@ -26,7 +41,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
   const guideMode=selected?.guides??settings.guides
   const lastCell=sheet[sheet.length-1]?.cell??1
   const index=Math.min(current,Math.max(0,frames.length-1))
-  const f=frames[index],g=useMemo(()=>geometry(settings,p),[settings,p])
+  const f=frames[index],g=useMemo(()=>geometry(settings,p,frames.length),[settings,p,frames.length])
   const guides = useMemo(()=>alignmentGuides(g,p,guideMode),[g,p,guideMode])
   const edges = p.axis==='vertical' ? 'top and bottom' : 'left and right'
   const proofHelp = {
@@ -67,14 +82,14 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
   }
   async function downloadIndex() {
     try {
-      saveFile(await gridIndexPdf(settings,p),`lenticular-index-${settings.gridX}x${settings.gridY}-${settings.width}x${settings.height}mm-A4.pdf`)
+      saveFile(await gridIndexPdf(settings),`lenticular-index-${settings.gridX}x${settings.gridY}-${settings.width}x${settings.height}mm-A4.pdf`)
     } catch(e) { error((e as Error).message) }
   }
   const update=(v:Partial<Frame>)=>editFrames(list=>list.map(t=>t.id===f.id?{...t,...v}:t),undefined,true)
   useEffect(()=>{
     if(!canvas.current||!f)return
-    const c=canvas.current,scale=Math.min(600/g.cols,2600/g.rows)
-    c.width=Math.max(1,Math.round(g.cols*scale));c.height=Math.max(1,Math.round(g.rows*scale))
+    const c=canvas.current,scale=Math.min(600/g.w,2600/g.h)
+    c.width=Math.max(1,Math.round(g.w*scale));c.height=Math.max(1,Math.round(g.h*scale))
     const ctx=c.getContext('2d')!
     ctx.scale(c.width/g.cols,c.height/g.rows)
     function draw(frame:Frame){const r=artworkRect(frame,g,guides);ctx.drawImage(frame.image,r.x,r.y,r.width,r.height)}
@@ -106,8 +121,15 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
     const next=[...frames];[next[index],next[index+delta]]=[next[index+delta],next[index]]
     editFrames(()=>next,undefined,true);select(index+delta)
   }
-  const density=p.ppi/pitch(p)/Math.max(2,frames.length)
-  return <div className={grid?"work-grid grid-workspace":"work-grid"}><aside className="stack">
+  const invalid=sheet.filter(t=>!printPlan(t.profile,t.frames.length).valid)
+  function editPrint(values:Partial<Profile>) {
+    const next={...p,...values}
+    if(p===activeProfile)updateProfile(next)
+    if(selected)writeCell(selected.cell,t=>({...t,profile:next}))
+  }
+  return <><PrintSetup p={p} views={frames.length} edit={editPrint} compare={compare} cell={grid?settings.paperCell:undefined}
+    restore={selected&&p!==activeProfile?()=>writeCell(selected.cell,t=>({...t,profile:activeProfile})):undefined}/>
+    <div className={grid?"work-grid grid-workspace":"work-grid"}><aside className="stack">
     <section className="card"><div className="card-head"><Images/><h2>{grid?'Source views · cell '+settings.paperCell:'Source views'}</h2><span className="count">{frames.length}</span></div>
     <div className="card-body"><input type="file" ref={input} accept="image/*" multiple hidden onChange={e=>void loadViews(e.target.files)}/>
     {!grid&&<div className="set-picker"><label className="field">Image sets<select aria-label="Image sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{setGroups.map(group=><optgroup label={group.title} key={group.title}>{group.sets.map(([key,set])=><option value={key} key={key}>{set.title} · {set.images.length} views</option>)}</optgroup>)}</select></label>
@@ -119,7 +141,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
     <section className="card"><div className="card-head"><Crop/><h2>Print layout</h2></div><div className="card-body">
     <label className="field">Output<select aria-label="Output" value={settings.mode} onChange={e=>patch({mode:e.target.value as Output})}><option value="grid">Indexed A4 grid proof</option><option value="strip">Full-scale proof strip</option><option value="full">Finished artwork</option></select><small>{proofHelp[settings.mode]}</small></label>
     <label className="field">Artwork size<select aria-label="Artwork size" value={settings.width===210&&settings.height===297?'a4':settings.width===190&&settings.height===277?'margin':'custom'} onChange={e=>patch(e.target.value==='a4'?{width:210,height:297}:e.target.value==='margin'?{width:190,height:277}:{width:100,height:150})}><option value="margin">A4 with 10 mm margins</option><option value="a4">A4 edge to edge</option><option value="custom">Custom dimensions</option></select></label>
-    <div className="pair"><NumberField label="Width" value={settings.width} min={20} max={210} unit="mm" onChange={width=>patch({width})}/><NumberField label="Height" value={settings.height} min={20} max={297} unit="mm" onChange={height=>patch({height})}/></div>
+    <div className="pair"><NumberField label="Width" value={settings.width} min={20} max={210} step={0.01} unit="mm" onChange={width=>patch({width})}/><NumberField label="Height" value={settings.height} min={20} max={297} step={0.01} unit="mm" onChange={height=>patch({height})}/></div>
     {settings.mode==='strip'&&<label className="field">Strip position <input type="range" value={settings.stripAt} onChange={e=>patch({stripAt:+e.target.value})}/></label>}
     {settings.mode==='grid'&&<>
       <div className="pair"><NumberField label="Columns (X)" value={settings.gridX} min={Math.ceil(lastCell/settings.gridY)} max={12} onChange={n=>resizeGrid(n,settings.gridY)}/><NumberField label="Rows (Y)" value={settings.gridY} min={Math.ceil(lastCell/settings.gridX)} max={12} onChange={n=>resizeGrid(settings.gridX,n)}/></div>
@@ -132,7 +154,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
     </select><small>{guideMode==='off'?'Exports a clean print without mounting marks.':guides.inside?
       `Guides sit inside the ${edges} edges. Choose Off for a clean print at this size.`:
       `Guides print in the ${edges} margins. Choose Inside artwork if your lens only covers the picture.`}</small></label>
-    <p className="hint">Printed area {g.printW.toFixed(1)} × {g.printH.toFixed(1)} mm on A4.</p>
+    <p className="hint">Printed area {g.printW.toFixed(2)} × {g.printH.toFixed(2)} mm on A4 · {g.cutW} × {g.cutH} px.</p>
     </div></section></aside>
     <div className="stack"><section className="card"><div className="card-head"><Layers3/><h2>{grid?'A4 test sheet':'View alignment'}</h2><span className="tag">{grid?sheet.length+' filled':frames.length+' views'}</span></div>
     <div className="art-stage grid-bg">{f||grid?<div className="art-image" style={{aspectRatio:g.grid?'210 / 297':settings.width+'/'+settings.height}}>
@@ -150,8 +172,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
       {setGroups.map(group=><div className="set-group" key={group.title}><h3>{group.title}</h3><div className="cell-choices" role="group" aria-label={group.title}>{group.sets.map(([id,set])=>
         <button key={id} disabled={loading} aria-pressed={selected?.setId===id} aria-label={set.title+' · '+set.images.length+' views'} onClick={()=>void loadViews(null,id)}>
         <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div></div>)}
-      {selected&&selected.profile!==activeProfile&&<button className="btn" onClick={()=>writeCell(selected.cell,t=>({...t,profile:activeProfile}))}>Apply current print profile to cell {selected.cell}</button>}
-      {sheet.some(t=>t.frames.length<2||pitch(t.profile)*t.frames.length>t.profile.ppi)&&<p className="hint" role="status">Check cells {sheet.filter(t=>t.frames.length<2||pitch(t.profile)*t.frames.length>t.profile.ppi).map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
+      {invalid.length>0&&<p className="hint warning" role="status">Check cells {invalid.map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
     </div>}
     <div className="preview-foot"><span>{grid?'Cell '+settings.paperCell+' · ':''}{f?'View '+(index+1)+' of '+frames.length:'Empty'}</span>{frames.length>1&&<input aria-label="Scrub views" type="range" min="0" max={frames.length-1} value={index} onChange={e=>select(+e.target.value)}/>}</div></section>
     {guides.rails.length>0&&<section className="card"><div className="card-head"><Scan/><h2>Mounting alignment</h2></div>
@@ -160,7 +181,6 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,settings,ch
       <li>Slide the sheet across the ridges until the desired view is centred. Check the portrait across its full span before fixing the sheet in place.</li></ol><a className="guide-shortcut" href="#guide/mounting-skew">Compare mounting examples</a>
     </section>}
     {f&&<section className="card"><div className="card-head"><Scan/><h2>Align selected view</h2></div><div className="card-body range-grid">{([['Zoom','zoom',1,4,0.01],['Horizontal position','x',-1,1,0.01],['Vertical position','y',-1,1,0.01]] as const).map(([title,key,min,max,step])=><label className="field" key={key}>{title}<input type="range" min={min} max={max} step={step} value={f[key]} onChange={e=>update({[key]:+e.target.value})}/></label>)}<label className="field">Previous view overlay<input type="range" disabled={index===0} value={index===0?0:opacity} onChange={e=>blend(+e.target.value)}/><small>On view 2 or later, blend in the preceding view while positioning the subject. The overlay is for alignment only.</small></label></div></section>}
-    <div className="note"><Layers3/><div><strong>{density.toFixed(2)} pixels per view</strong><p>{density<1?'This sequence exceeds the raster resolution. Reduce views or increase output PPI.':`Render at ${p.ppi} PPI and print at 100%. Each added view makes its stripes narrower. Check the job patch under a loupe before printing the full image.`}</p></div></div>
-    </div></div>
+    </div></div></>
 }
 

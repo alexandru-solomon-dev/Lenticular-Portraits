@@ -5,6 +5,8 @@ export interface Profile {
   nominal: number
   measured: number | null
   ppi: number
+  ppiY?: number
+  stripeMode?: 'native' | 'equal'
   axis: LensAxis
   notes: string
 }
@@ -17,17 +19,60 @@ export function validProfile(v: unknown): v is Profile {
   const p = v as Profile
   return typeof p.id === 'string' && typeof p.name === 'string' && !!p.name.trim() &&
     between(p.nominal, 10, 200) && (p.measured === null || between(p.measured, 9, 201)) &&
-    between(p.ppi, 150, 1440) && Number.isInteger(p.ppi) && ['vertical','horizontal'].includes(p.axis) && typeof p.notes === 'string'
+    between(p.ppi, 150, 1440) && Number.isInteger(p.ppi) &&
+    (p.ppiY === undefined || (between(p.ppiY, 150, 1440) && Number.isInteger(p.ppiY))) &&
+    (p.stripeMode === undefined || p.stripeMode === 'native' || p.stripeMode === 'equal') &&
+    ['vertical','horizontal'].includes(p.axis) && typeof p.notes === 'string'
 }
 export function makeId() {
   return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
 }
 export const pitch = (p: Profile) => p.measured ?? p.nominal
+export const printerPpi = (p: Profile) => p.axis === 'vertical' ? p.ppi : p.ppiY ?? p.ppi
+export const fmt = (n: number) => String(Number(n.toFixed(5)))
+export const lpiLabel = (n: number) => n.toFixed(3).replace(/(\.\d\d)0$/, '$1')
+
+// Only the axis across the ridges carries the interlace. Leave the other
+// axis at the printer input resolution, even for a pitch-matched PDF.
+export function printPlan(p: Profile, views: number) {
+  const native = printerPpi(p)
+  const perPixel = pitch(p) * views
+  const ratio = views >= 2 ? native / perPixel : 0
+  const whole = Math.floor(ratio + 1e-10)
+  const valid = whole >= 1
+  const exact = valid && Math.abs(ratio - whole) < 1e-10
+  const adjusted = valid && !exact && p.stripeMode === 'equal'
+  const across = adjusted ? whole * perPixel : native
+  const ppiX = p.axis === 'vertical' ? across : p.ppi
+  const ppiY = p.axis === 'horizontal' ? across : p.ppiY ?? p.ppi
+  const pixels = adjusted || exact ? whole : ratio
+  return {valid, exact, adjusted, native, across, ppiX, ppiY, pixels, whole,
+    ratio, lower: whole * perPixel}
+}
+
+// Only divisors of the native pixels per lens can give uniform stripes
+// without resampling. Suggest the nearest counts on either side.
+export function compatibleViews(p:Profile, views:number) {
+  const nearby:number[]=[]
+  const max=Math.floor(printerPpi(p)/pitch(p)+1e-10)
+  for(let n=2;n<=max;n++) {
+    if(!printPlan(p,n).exact)continue
+    if(n<views)nearby[0]=n
+    if(n>views){nearby.push(n);break}
+  }
+  return nearby
+}
+
 export const mmToPx = (mm: number, ppi: number) => Math.round(mm * ppi / 25.4)
 export const pxToMm = (px: number, ppi: number) => px * 25.4 / ppi
+// Compute each boundary from the origin. On half-pixel ties always pick
+// the next stripe, even when the measured LPI has a decimal fraction.
+export function stripeIndex(pixel: number, lpi: number, ppi: number, views: number) {
+  const stripe = (pixel + 0.5) * lpi * views / ppi
+  return Math.floor(stripe + 4 * Number.EPSILON * stripe)
+}
 export function viewIndex(pixel: number, lpi: number, ppi: number, views: number) {
-  const cycles = (pixel + 0.5) * lpi / ppi
-  return Math.min(views - 1, Math.floor((cycles - Math.floor(cycles)) * views))
+  return stripeIndex(pixel, lpi, ppi, views) % views
 }
 export function bands(center: number, fine: boolean) {
   return Array.from({ length: 11 }, (_, k) => Number((center + (k - 5) * (fine ? 0.01 : 0.1)).toFixed(3)))
