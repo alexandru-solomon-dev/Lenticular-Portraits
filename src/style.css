@@ -85,6 +85,7 @@ dialog{background:var(--surface);max-width:min(480px,calc(100vw - 30px));max-hei
 .setup-fields,.stripe-plan,.vertical-resolution{display:grid;align-content:start;gap:10px;min-width:0}
 .vertical-resolution label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--label)}
 .vertical-resolution .field{align-items:stretch}
+.pitch-options .vertical-resolution{align-content:center}
 .vertical-resolution input[type=checkbox]{margin:0}
 .setup-body .hint,.setup-scope,.stripe-stats{font-size:12px;color:var(--muted)}
 .setup-body a{color:var(--accent)}

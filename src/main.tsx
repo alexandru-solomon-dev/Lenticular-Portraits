@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
 import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type Profile } from './model'
-import { VerticalResolution } from './PrintSetup'
+import { PrintFields, VerticalResolution } from './PrintSetup'
 import { calibration, paintSheet } from './calibration'
 import { artworkPdf, calibrationPdf, comparisonPdf, testSheetPdf, type SheetTest, type ArtSettings } from './pdf'
 import { Modal, NumberField, Segments } from './ui'
@@ -70,7 +70,7 @@ function App(){
   }
   function updatePrint(next:Profile) {
     setProfiles(all=>all.map(item=>item.id===next.id?next:item))
-    if(next.measured!==p.measured||next.ppi!==p.ppi||next.ppiY!==p.ppiY){
+    if(next.nominal!==p.nominal||next.measured!==p.measured||next.ppi!==p.ppi||next.ppiY!==p.ppiY){
       setCenter(pitch(next));setFine(false);setWinner(null)
       setMx('');setMy('');setRx('');setRy('')
     }
@@ -123,8 +123,7 @@ function App(){
     <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button></div>
     {tab==='cal'?<div className="work-grid"><aside className="stack">
     <section className="card"><div className="card-head"><SlidersHorizontal/><h2>Sheet setup</h2></div><div className="card-body">
-    <div className="pair"><NumberField label="Nominal pitch" help="Lenses per inch on the sheet label. Start your first sweep here." value={p.nominal} min={10} max={200} step={0.01} unit="LPI" onChange={v=>{if(v!==p.nominal)updateSetting({nominal:v})}}/>
-    <NumberField label={p.ppiY===undefined?'Output resolution':'Horizontal resolution'} help="Image pixels per printed inch. Match the driver input for the portrait." value={p.ppi} min={150} max={1440} unit="PPI" onChange={v=>{if(v!==p.ppi)updateSetting({ppi:v})}}/></div>
+    <PrintFields p={p} edit={updateSetting} showHelp/>
     <VerticalResolution p={p} edit={v=>(v.ppiY??p.ppi)===(p.ppiY??p.ppi)?mod(v):updateSetting(v)}/>
     <div className="field">Lens direction<Segments label="Lens direction" value={p.axis} onChange={axis=>{if(axis!==p.axis)updateSetting({axis})}} items={[['vertical',<><Columns3/>Vertical</>],['horizontal',<><Rows3/>Horizontal</>]]}/><small>Match the ridges on the sheet. {p.axis==='vertical'?'Vertical ridges change views as you move left and right.':'Horizontal ridges change views as you move up and down.'}</small></div>
     <div className="mini-rule"/><div className="field">Pitch test<Segments label="Pitch test" value={fine?'fine':'coarse'} onChange={s=>setFine(s==='fine')} items={[['coarse','Coarse sweep'],['fine','Fine sweep']]}/></div>

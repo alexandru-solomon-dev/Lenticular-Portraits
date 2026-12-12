@@ -5,6 +5,17 @@ import { NumberField, Segments } from './ui'
 
 type Edit = (values: Partial<Profile>) => void
 
+export function PrintFields({p,edit,showHelp=false}:{p:Profile;edit:Edit;showHelp?:boolean}) {
+  return <div className="pair">
+    <NumberField label="Nominal pitch" unit="LPI" min={10} max={200} step={0.01} value={p.nominal}
+      help={showHelp?'Lenses per inch on the sheet label. Start your first sweep here.':undefined}
+      onChange={nominal=>{if(nominal!==p.nominal)edit({nominal,measured:null})}}/>
+    <NumberField label={p.ppiY===undefined?'Output resolution':'Horizontal resolution'} unit="PPI"
+      help={showHelp?'Image pixels per printed inch. Match the driver input for the portrait.':undefined}
+      min={150} max={1440} value={p.ppi} onChange={ppi=>{if(ppi!==p.ppi)edit({ppi})}}/>
+  </div>
+}
+
 export function VerticalResolution({p, edit}:{p:Profile; edit:Edit}) {
   return <div className="vertical-resolution">
     <label><input type="checkbox" checked={p.ppiY!==undefined}
@@ -19,7 +30,7 @@ function MeasuredPitch({p,edit}:{p:Profile; edit:Edit}) {
   useEffect(()=>setValue(String(p.measured??'')),[p])
   return <label className="field">Measured pitch
     <span className="input-wrap"><input type="number" aria-label="Measured pitch"
-      min="9" max="201" step="any" placeholder={String(p.nominal)} value={value}
+      min="9" max="201" step="any" placeholder="Optional" value={value}
       onChange={e=>setValue(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
       onBlur={e=>{
@@ -58,15 +69,15 @@ export function PrintSetup({p,views,edit,cell,restore,compare}:{p:Profile;views:
     </div>
     <div className="setup-body">
       <div className="setup-fields">
-        <div className="pair">
-          <NumberField label={p.ppiY===undefined?'Printer raster':'Horizontal resolution'} unit="PPI"
-            min={150} max={1440} value={p.ppi} onChange={ppi=>{if(ppi!==p.ppi)edit({ppi})}}/>
+        <PrintFields p={p} edit={edit}/>
+        <div className="pair pitch-options">
           <MeasuredPitch p={p} edit={edit}/>
+          <VerticalResolution p={p} edit={edit}/>
         </div>
-        <VerticalResolution p={p} edit={edit}/>
-        <p className="hint">Use the driver’s input PPI. Ink-dot DPI can be higher. {p.measured===null?
+        <p className="hint">{p.measured===null?
           <>Using nominal <b>{p.nominal} LPI</b>. <a href="#calibration">Run a pitch test</a> or enter your measurement.</>:
-          <>Recheck pitch after changing printer settings. Clear the field to use {p.nominal} LPI.</>}</p>
+          <>Using measured <b>{p.measured} LPI</b>. Changing nominal pitch clears this measurement.</>}
+          {' '}Use the driver’s input PPI. Ink-dot DPI can be higher.</p>
       </div>
       <div className="stripe-plan">
         <Segments label="Stripe spacing" value={p.stripeMode??'native'} onChange={stripeMode=>edit({stripeMode})}
