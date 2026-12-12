@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
 import { initial, makeId, validProfile, pitch, saveFile, bands, type Frame, type Profile } from './model'
 import { calibration, paintSheet } from './calibration'
-import { artworkPdf, calibrationPdf, type ArtSettings } from './pdf'
+import { artworkPdf, calibrationPdf, testSheetPdf, type SheetTest, type ArtSettings } from './pdf'
 import { Modal, NumberField, Segments } from './ui'
 import { VisualGuide } from './guide/VisualGuide'
 import { Interlacer } from './Interlacer'
@@ -37,6 +37,14 @@ function App(){
   const [fine,setFine]=useState(false),[center,setCenter]=useState(pitch(p)),[views,setViews]=useState(2)
   const [zoom,setZoom]=useState(1),[frames,setFrames]=useState<Frame[]>([])
   const [settings,setSettings]=useState<ArtSettings>({width:190,height:277,mode:'grid',stripAt:40,guides:'auto',gridX:3,gridY:3,paperCell:1})
+  const [sheet,setSheet]=useState<SheetTest[]>([])
+  const exportSheet=tab==='art' && settings.mode==='grid' && sheet.length>0
+  const liveUrls=useRef(new Set<string>())
+  useEffect(()=>{
+    const next=new Set([...frames,...sheet.flatMap(test=>test.frames)].map(f=>f.url).filter(url=>url.startsWith('blob:')))
+    for(const url of liveUrls.current) if(!next.has(url)) URL.revokeObjectURL(url)
+    liveUrls.current=next
+  },[frames,sheet])
   const [progress,setProgress]=useState<number|null>(null),[message,say]=useState(''),[storageError,storageFailed]=useState(false)
   const [mx,setMx]=useState(''),[my,setMy]=useState(''),[rx,setRx]=useState(''),[ry,setRy]=useState(''),[winner,setWinner]=useState<number|null>(null)
   const [draft,setDraft]=useState(p.name)
@@ -65,10 +73,12 @@ function App(){
     try{
       await new Promise(r=>setTimeout(r,30))
       if(tab==='cal' && (center+(fine?0.05:0.5))*2>p.ppi) throw Error('Increase output PPI to sample both stripes of every pitch band.')
-      const blob=tab==='cal'?await calibrationPdf(marks,setProgress):await artworkPdf(frames,p,settings,setProgress)
+      const blob=tab==='cal'?await calibrationPdf(marks,setProgress):exportSheet?await testSheetPdf(sheet,settings,setProgress):await artworkPdf(frames,p,settings,setProgress)
       const output=settings.mode==='grid'
         ? `grid-${settings.gridX}x${settings.gridY}-cell-${settings.paperCell}` : settings.mode
-      saveFile(blob,`lenticular-${tab==='cal'?(fine?'fine':'coarse')+'-calibration':output}-${p.ppi}ppi-A4.pdf`)
+      const filename=exportSheet?`lenticular-${settings.gridX}x${settings.gridY}-sheet-${sheet.length}-tests-A4`:
+        `lenticular-${tab==='cal'?(fine?'fine':'coarse')+'-calibration':output}-${p.ppi}ppi-A4`
+      saveFile(blob,filename+'.pdf')
       say('PDF ready. Print on A4 at Actual size (100%).')
     }catch(e){say((e as Error).message||'Export failed. Try a smaller proof.')}
     finally{setProgress(null)}
@@ -88,7 +98,7 @@ function App(){
     <nav aria-label="Workspace"><button disabled={busy} aria-current={tab==='cal'?'page':undefined} className={tab==='cal'?'chosen':''} onClick={()=>setTool('cal')}><Ruler/>Calibration</button><button disabled={busy} aria-current={tab==='art'?'page':undefined} className={tab==='art'?'chosen':''} onClick={()=>setTool('art')}><Layers3/>Interlacer</button><button disabled={busy} aria-current={tab==='guide'?'page':undefined} className={tab==='guide'?'chosen':''} onClick={()=>setTool('guide')}><BookOpen/>Visual guide</button></nav>
     <button className="profile-btn" onClick={()=>{setDraft(p.name);open('profile')}}><span className="profile-icon"><SlidersHorizontal size={15}/></span>{p.name}<ChevronDown size={14}/></button></div></header>
     <main>{tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
-    <button className="primary export" disabled={busy||(tab==='art'&&(frames.length<2||pitch(p)*frames.length>p.ppi))} onClick={download}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':'Export print PDF'}</button></div>
+    <button className="primary export" disabled={busy||(tab==='art'&&!exportSheet&&(frames.length<2||pitch(p)*frames.length>p.ppi))} onClick={download}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button></div>
     {tab==='cal'?<div className="work-grid"><aside className="stack">
     <section className="card"><div className="card-head"><SlidersHorizontal/><h2>Sheet setup</h2></div><div className="card-body">
     <div className="pair"><NumberField label="Nominal pitch" help="Lenses per inch on the sheet label. Start your first sweep here." value={p.nominal} min={10} max={200} step={0.01} unit="LPI" onChange={v=>{if(v!==p.nominal)updateSetting({nominal:v})}}/>
@@ -110,7 +120,7 @@ function App(){
     <li>At your intended viewing distance, tilt across the ridges. Pick the numbered band that switches from dark to light all at once. Use <b>Record measurements</b> to refine or save it.</li></ol><a className="guide-shortcut" href="#guide/read-calibration-sheet">See how to find the working LPI on this sheet</a></section>
     <div className="note"><Printer/><div><strong>Print at actual size</strong><p>Use A4 paper at 100% scale. Check both rulers before reading the pitch bands.</p></div><button onClick={()=>open('guide')} aria-label="Open print guide"><ChevronRight/></button></div></div></div>
     :null}</>}
-    <div hidden={tab!=='art'}><Interlacer frames={frames} setFrames={setFrames} p={p} settings={settings} change={setSettings} error={say}/></div>
+    <div hidden={tab!=='art'}><Interlacer frames={frames} setFrames={setFrames} p={p} settings={settings} change={setSettings} sheet={sheet} setSheet={setSheet} error={say}/></div>
     <footer><span><i/>Local workspace</span><button onClick={()=>open('guide')}><BookOpen size={15}/>Print guide</button></footer>
     {storageError&&<div className="note">Browser storage is unavailable. Download your profile to keep it.</div>}</main>
     {message&&<div className="toast" role="status">{message}<button className="icon" aria-label="Dismiss message" onClick={()=>say('')}><X size={15}/></button></div>}

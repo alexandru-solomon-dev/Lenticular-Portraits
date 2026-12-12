@@ -52,6 +52,9 @@ export interface ArtSettings {
   width:number; height:number; mode:Output; stripAt:number; guides:GuideMode
   gridX:number; gridY:number; paperCell:number
 }
+export interface SheetTest {
+  cell:number; frames:Frame[]; profile:Profile; guides:GuideMode
+}
 // Round shared boundaries once on the full artwork's pixel grid, including the last edge.
 function cellBounds(cell:number, s:ArtSettings, p:Profile) {
   const cols=mmToPx(s.width,p.ppi),rows=mmToPx(s.height,p.ppi)
@@ -114,10 +117,24 @@ export function artworkRect(f:Frame,g:ReturnType<typeof geometry>,guides:ReturnT
 }
 
 export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress:(n:number)=>void) {
+  const pdf=await createPage('Interlaced portrait | Lenticular Studio')
+  await drawArtwork(pdf,frames,p,s,progress)
+  return pdf.finish()
+}
+
+export async function testSheetPdf(tests:SheetTest[],layout:ArtSettings,progress:(n:number)=>void) {
+  const pdf=await createPage('A4 test sheet | Lenticular Studio')
+  for(const [i,test] of tests.entries()) {
+    const settings={...layout,mode:'grid' as const,paperCell:test.cell,guides:test.guides}
+    await drawArtwork(pdf,test.frames,test.profile,settings,n=>progress(Math.round((i+n/100)*100/tests.length)))
+  }
+  return pdf.finish()
+}
+
+async function drawArtwork(pdf:Awaited<ReturnType<typeof createPage>>,frames:Frame[],p:Profile,s:ArtSettings,progress:(n:number)=>void) {
   if(frames.length<2 || pitch(p)*frames.length>p.ppi) throw Error('Choose fewer views or a higher output PPI to allow at least one pixel per view.')
   const g=geometry(s,p)
   const guides=alignmentGuides(g,p,s.guides)
-  const pdf=await createPage('Interlaced portrait | Lenticular Studio')
   const canvas=document.createElement('canvas')
   canvas.width=g.cutW
   const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false})!
@@ -174,6 +191,5 @@ export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress
       pdf.label(12,22,'Lay the lens smooth side down. Rotate until the two striped guides switch together.',2.7)
     }
   }
-  return pdf.finish()
 }
 
