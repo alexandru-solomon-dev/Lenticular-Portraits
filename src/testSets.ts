@@ -5,11 +5,12 @@ const images = import.meta.glob<string>(['../output/bw-test-sets/*/*.png','../ou
 const titles:Record<string,string> = {
   'dial':'Dial', 'portrait-blink':'Portrait blink', 'portrait-shock':'Portrait shock', 'cat-360':'Cat rotation',
   'portrait-pan':'Portrait pan', 'armillary-stereo':'Armillary sphere (stereo)',
+  'blue-morpho':'Blue morpho', 'barn-owl':'Barn owl', 'spectrum-step':'Spectrum step', 'mono-step':'Mono step',
   'alpine-light':'Alpine light','poppy-bloom':'Poppy bloom','hummingbird':'Hummingbird',
   'color-flip':'Cyan / red flip','rgb-step':'RGB step','color-orbit':'Color orbit'
 }
 export const testSets:Record<string,{title:string; group:string; images:{name:string;url:string}[]}> = {}
-const artwork=new Set(['alpine-light','poppy-bloom','hummingbird'])
+const artwork=new Set(['alpine-light','poppy-bloom','hummingbird','blue-morpho'])
 for (const [path,url] of Object.entries(images).sort(([a],[b])=>a.localeCompare(b))) {
   const parts=path.split('/')
   const folder=parts[parts.length-2],name=parts[parts.length-1]
