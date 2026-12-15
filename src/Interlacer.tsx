@@ -1,10 +1,27 @@
 import { useRef, useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
-import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop, Plus } from 'lucide-react'
+import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop, Plus, Play, Download } from 'lucide-react'
 import { makeId, printPlan, saveFile, type Frame, type Profile } from './model'
 import { PrintSetup } from './PrintSetup'
 import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode, type SheetTest } from './pdf'
 import { setGroups, testSets } from './testSets'
-import { NumberField } from './ui'
+import { Modal, NumberField } from './ui'
+
+function SetPreview({id}:{id:string}) {
+  const [open,setOpen]=useState(false)
+  const {title,downloads,images}=testSets[id]
+  if(!downloads)return null
+  const name=id.slice(3)
+  return <>
+    <button className="btn" onClick={()=>setOpen(true)}><Play size={14}/>Preview GIF &amp; download</button>
+    {open&&<Modal title={title} close={()=>setOpen(false)}>
+      <img className="set-animation" src={downloads.gif} alt={title+' animated preview'}/>
+      <div className="modal-actions set-downloads">
+        <a className="btn" href={downloads.zip} download={name+'.zip'}><Download size={15}/>{images.length} views (ZIP)</a>
+        <a className="btn" href={downloads.gif} download={name+'.gif'}><Download size={15}/>Download GIF</a>
+      </div>
+    </Modal>}
+  </>
+}
 
 function PlacedTest({test,layout}:{test:SheetTest;layout:ArtSettings}) {
   const g=geometry({...layout,paperCell:test.cell},test.profile,test.frames.length)
@@ -133,7 +150,8 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     <section className="card"><div className="card-head"><Images/><h2>{grid?'Source views · cell '+settings.paperCell:'Source views'}</h2><span className="count">{frames.length}</span></div>
     <div className="card-body"><input type="file" ref={input} accept="image/*" multiple hidden onChange={e=>void loadViews(e.target.files)}/>
     {!grid&&<div className="set-picker"><label className="field">Image sets<select aria-label="Image sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{setGroups.map(group=><optgroup label={group.title} key={group.title}>{group.sets.map(([key,set])=><option value={key} key={key}>{set.title} · {set.images.length} views</option>)}</optgroup>)}</select></label>
-      <button className="btn" disabled={loading} onClick={()=>void loadViews(null,setId)}>{frames.length?'Replace views with set':'Load set'}</button></div>}
+      <button className="btn" disabled={loading} onClick={()=>void loadViews(null,setId)}>{frames.length?'Replace views with set':'Load set'}</button>
+      <SetPreview id={setId}/></div>}
     <button className={'drop '+(drag?'drag':'')} disabled={loading} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadViews(e.dataTransfer.files)}}><ImagePlus size={24}/><strong>{loading?'Opening images…':'Add images'}</strong><small>Choose files or drop them here</small></button>
     <p className="hint">Arrange views in the order they should appear as you tilt. For a look-around, add consecutive camera angles from one side of the subject to the other.</p>
     {frames.length>0&&<><div className="frames">{frames.map((frame,i)=><button key={frame.id} className={i===index?'active':''} onClick={()=>select(i)}><img src={frame.url} alt=""/><span>{frame.name}</span><small>{i+1}</small></button>)}</div><div className="frame-tools"><button disabled={index===0} onClick={()=>move(-1)} aria-label="Move view earlier"><ChevronUp/></button><button disabled={index===frames.length-1} onClick={()=>move(1)} aria-label="Move view later"><ChevronDown/></button><button aria-label="Remove selected view" onClick={()=>{editFrames(list=>list.filter(t=>t.id!==f.id))}}><Trash2/></button></div></>}
@@ -171,7 +189,8 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       <p className="hint">Click a cell, then choose its set.</p>
       {setGroups.map(group=><div className="set-group" key={group.title}><h3>{group.title}</h3><div className="cell-choices" role="group" aria-label={group.title}>{group.sets.map(([id,set])=>
         <button key={id} disabled={loading} aria-pressed={selected?.setId===id} aria-label={set.title+' · '+set.images.length+' views'} onClick={()=>void loadViews(null,id)}>
-        <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div></div>)}
+        <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div>
+        {selected?.setId&&testSets[selected.setId].group===group.title&&<SetPreview id={selected.setId}/>}</div>)}
       {invalid.length>0&&<p className="hint warning" role="status">Check cells {invalid.map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
     </div>}
     <div className="preview-foot"><span>{grid?'Cell '+settings.paperCell+' · ':''}{f?'View '+(index+1)+' of '+frames.length:'Empty'}</span>{frames.length>1&&<input aria-label="Scrub views" type="range" min="0" max={frames.length-1} value={index} onChange={e=>select(+e.target.value)}/>}</div></section>

@@ -1,4 +1,7 @@
-const images = import.meta.glob<string>(['../output/bw-test-sets/*/*.png','../output/color-test-sets/*/*.png'], {
+import portraitGif from '../output/portrait-orbit.gif?url'
+import portraitZip from '../output/portrait-orbit.zip?url'
+
+const images = import.meta.glob<string>(['../output/bw-test-sets/*/*.png','../output/color-test-sets/*/*.{png,jpg}'], {
   eager: true, import: 'default', query: '?inline'
 })
 
@@ -6,11 +9,11 @@ const titles:Record<string,string> = {
   'dial':'Dial', 'portrait-blink':'Portrait blink', 'portrait-shock':'Portrait shock', 'cat-360':'Cat rotation',
   'portrait-pan':'Portrait pan', 'armillary-stereo':'Armillary sphere (stereo)',
   'blue-morpho':'Blue morpho', 'barn-owl':'Barn owl', 'spectrum-step':'Spectrum step', 'mono-step':'Mono step',
-  'alpine-light':'Alpine light','poppy-bloom':'Poppy bloom','hummingbird':'Hummingbird',
+  'alpine-light':'Alpine light','poppy-bloom':'Poppy bloom','hummingbird':'Hummingbird','portrait-orbit':'Portrait orbit',
   'color-flip':'Cyan / red flip','rgb-step':'RGB step','color-orbit':'Color orbit'
 }
-export const testSets:Record<string,{title:string; group:string; images:{name:string;url:string}[]}> = {}
-const artwork=new Set(['alpine-light','poppy-bloom','hummingbird','blue-morpho'])
+export const testSets:Record<string,{title:string; group:string; images:{name:string;url:string}[]; downloads?:{gif:string;zip:string}}> = {}
+const artwork=new Set(['alpine-light','poppy-bloom','hummingbird','blue-morpho','portrait-orbit'])
 for (const [path,url] of Object.entries(images).sort(([a],[b])=>a.localeCompare(b))) {
   const parts=path.split('/')
   const folder=parts[parts.length-2],name=parts[parts.length-1]
@@ -19,6 +22,7 @@ for (const [path,url] of Object.entries(images).sort(([a],[b])=>a.localeCompare(
   const set=testSets[folder]??={title,group,images:[]}
   set.images.push({name,url})
 }
+testSets['10-portrait-orbit'].downloads={gif:portraitGif,zip:portraitZip}
 export const setGroups=['Color artwork','Color tests','Black and white'].map(title=>({
   title,sets:Object.entries(testSets).filter(([,set])=>set.group===title)
 }))

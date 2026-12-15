@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 
-// A single HTML build can be opened from disk or served by any static host.
+// The app runs from a single HTML file. Keep optional downloads beside it
+// so relative URLs still resolve after the entry script is inlined.
 export default defineConfig({
   base: './',
   plugins: [{
@@ -24,6 +25,6 @@ export default defineConfig({
       html.source = source
     }
   }],
-  build: { modulePreload: false, chunkSizeWarningLimit: 1300 }
+  build: { assetsDir: '', modulePreload: false, chunkSizeWarningLimit: 1300 }
 })
 
