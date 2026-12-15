@@ -7,6 +7,15 @@ export default defineConfig({
   plugins: [{
     name: 'portable-html',
     enforce: 'post',
+    // GitHub Pages serves the repository root as static HTML. Only Vite
+    // can load the TSX entry, both in development and during a build.
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        return html.replace(/<script id="static-entry">.*?<\/script>/,
+          '<script type="module" src="/src/main.tsx"></script>')
+      }
+    },
     generateBundle(_, bundle) {
       const html = bundle['index.html']
       if (!html || html.type !== 'asset') return
