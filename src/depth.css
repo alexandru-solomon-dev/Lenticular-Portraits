@@ -1,4 +1,4 @@
-.depth-samples {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.depth-samples {display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:5px}
 .depth-samples button {
   display:grid;gap:5px;justify-content:stretch;min-width:0;padding:3px 3px 5px;
   font-size:11px;color:var(--label);border:1px solid var(--field-border);border-radius:7px;

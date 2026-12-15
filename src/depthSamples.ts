@@ -14,11 +14,16 @@ import irisPhoto from '../output/depth-sets/iris/portrait.jpg?inline'
 import irisMap from '../output/depth-sets/iris/depth.png?inline'
 import irisZip from '../output/iris.zip?url'
 import irisGif from '../output/iris.gif?url'
+import linenPhoto from '../output/depth-sets/linen/portrait.avif?inline'
+import linenMap from '../output/depth-sets/linen/depth.png?inline'
+import linenZip from '../output/linen.zip?url'
+import linenGif from '../output/linen.gif?url'
 
 export const depthSamples = [
   {name:'Saffron',photo:saffronPhoto,map:saffronMap,zip:saffronZip,gif:saffronGif},
   {name:'Jade',photo:jadePhoto,map:jadeMap,zip:jadeZip,gif:jadeGif},
   {name:'Ember',photo:emberPhoto,map:emberMap,zip:emberZip,gif:emberGif},
-  {name:'Iris',photo:irisPhoto,map:irisMap,zip:irisZip,gif:irisGif}
+  {name:'Iris',photo:irisPhoto,map:irisMap,zip:irisZip,gif:irisGif},
+  {name:'Linen',photo:linenPhoto,map:linenMap,zip:linenZip,gif:linenGif}
 ]
 export type DepthSample = typeof depthSamples[number]

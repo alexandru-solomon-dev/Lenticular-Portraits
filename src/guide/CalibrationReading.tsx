@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { calibration, paintSheet, type Patch } from '../calibration'
+import { calibration, paintSheet, pitchPanel, type Patch } from '../calibration'
 import { bands, type Profile } from '../model'
 
 export const readingPage = 'read-calibration-sheet'
@@ -53,7 +53,8 @@ export function CalibrationReading({profile,centre,fine,views}:ReadingSetup) {
       }
     }
     c.restore()
-    z.drawImage(page.current!,21*scale,98*scale,179*scale,90*scale,0,0,z.canvas.width,z.canvas.height)
+    const {x,y,w,h}=pitchPanel
+    z.drawImage(page.current!,x*scale,y*scale,w*scale,h*scale,0,0,z.canvas.width,z.canvas.height)
   },[base,patches,vertical,lens,tilt,optical,labels])
   return <article className="card lesson-content sheet-reading">
     <header><h2>Read your calibration sheet</h2>
@@ -65,7 +66,7 @@ export function CalibrationReading({profile,centre,fine,views}:ReadingSetup) {
       <option value="on">Through the lens</option><option value="off">Bare paper</option>
     </select></label></div>
     <div className="reading-spread"><figure><figcaption>Whole A4 sheet</figcaption><canvas ref={page} width={base.width} height={base.height} role="img" aria-label={'Entire calibration sheet with 11 labelled pitch bands, using '+profile.axis+' ridges.'}/></figure>
-    <div><figure><figcaption>Section 02 enlarged · {fine?'fine':'coarse'} sweep</figcaption><canvas ref={closeup} width={716} height={360} role="img" aria-label={lens?'Simulated pitch panel. Highlighted example candidate LPI: '+labels:'Uncovered pitch panel with fine black and white stripes.'}/></figure>
+    <div><figure><figcaption>Section 02 enlarged · {fine?'fine':'coarse'} sweep</figcaption><canvas ref={closeup} width={pitchPanel.w*base.width/210} height={pitchPanel.h*base.height/297} role="img" aria-label={lens?'Simulated pitch panel. Highlighted example candidate LPI: '+labels:'Uncovered pitch panel with fine black and white stripes.'}/></figure>
     <label className="guide-slider"><span>Simulated tilt</span><input aria-label="Simulated tilt" type="range" min={0} max={100} value={tilt} disabled={!lens} onChange={e=>setTilt(+e.target.value)}/><output>{tilt}%</output></label>
     <p className="reading-result">{!lens?'On bare paper all eleven bands contain stripes. Lay the smooth side of the sheet over this panel and align a ridge with a solid guide.':
       scenario==='match'?<>Follow the outlined <strong>{labels} LPI</strong> band as you slide slowly. Its ends and centre lighten together. On neighbouring bands a light or dark patch travels along the band.</>:

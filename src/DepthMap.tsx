@@ -101,7 +101,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
       release(pair[key].url)
       setPair({...pair,[key]:next})
       position(.5)
-    }catch{release(url);message('Could not open '+file.name+'. Choose a PNG, JPEG or WebP image.')}
+    }catch{release(url);message('Could not open '+file.name+'. Choose a PNG, JPEG, WebP or AVIF image.')}
     finally{setTask('')}
   }
   useEffect(()=>{
@@ -197,7 +197,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
             {(['photo','map'] as const).map(key=><label key={key} className="depth-upload">
               {pair&&<img src={pair[key].url} alt=""/>}
               <span>{key==='photo'?'Source image':'Depth map'}<small>{pair?.[key].name}</small></span><Upload size={15}/>
-              <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!pair} aria-label={key==='photo'?'Source image':'Depth map'} onChange={e=>{void replace(key,e.target.files?.[0]);e.target.value=''}}/>
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={!pair} aria-label={key==='photo'?'Source image':'Depth map'} onChange={e=>{void replace(key,e.target.files?.[0]);e.target.value=''}}/>
             </label>)}
             <p className="hint">Click either image to replace it. Match the crop in both files.</p>
             {mismatch&&<p role="alert" className="hint warning">Aspect ratios differ. The map will stretch to the source image.</p>}
