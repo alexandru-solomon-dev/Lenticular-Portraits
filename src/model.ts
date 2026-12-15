@@ -86,10 +86,13 @@ export interface Frame {
   x: number
   y: number
 }
-export function imageRect(f: Frame, w: number, h: number, fit:'cover'|'contain'='cover') {
+export type PrintFrame=Pick<Frame,'zoom'|'x'|'y'> & {image:HTMLImageElement|HTMLCanvasElement}
+export function imageRect(f: PrintFrame, w: number, h: number, fit:'cover'|'contain'='cover') {
   const fitScale = fit==='contain' ? Math.min : Math.max
-  const scale = fitScale(w / f.image.naturalWidth, h / f.image.naturalHeight) * f.zoom
-  const width = f.image.naturalWidth * scale, height = f.image.naturalHeight * scale
+  const iw='naturalWidth' in f.image?f.image.naturalWidth:f.image.width
+  const ih='naturalHeight' in f.image?f.image.naturalHeight:f.image.height
+  const scale = fitScale(w / iw, h / ih) * f.zoom
+  const width = iw * scale, height = ih * scale
   return { x: (w-width)*(f.x+1)/2, y: (h-height)*(f.y+1)/2, width, height }
 }
 export function saveFile(blob: Blob, name: string) {

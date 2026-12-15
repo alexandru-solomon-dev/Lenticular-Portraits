@@ -2,6 +2,10 @@ import portraitGif from '../output/portrait-orbit.gif?url'
 import portraitZip from '../output/portrait-orbit.zip?url'
 import copperGif from '../output/copper-orbit.gif?url'
 import copperZip from '../output/copper-orbit.zip?url'
+import camelliaGif from '../output/camellia.gif?url'
+import camelliaZip from '../output/camellia.zip?url'
+import saffronGif from '../output/saffron.gif?url'
+import saffronZip from '../output/saffron.zip?url'
 
 const images = import.meta.glob<string>(['../output/bw-test-sets/*/*.png','../output/color-test-sets/*/*.{png,jpg}'], {
   eager: true, import: 'default', query: '?inline'
@@ -12,11 +16,11 @@ const titles:Record<string,string> = {
   'portrait-pan':'Portrait pan', 'armillary-stereo':'Armillary sphere (stereo)',
   'blue-morpho':'Blue morpho', 'barn-owl':'Barn owl', 'spectrum-step':'Spectrum step', 'mono-step':'Mono step',
   'alpine-light':'Alpine light','poppy-bloom':'Poppy bloom','hummingbird':'Hummingbird','portrait-orbit':'Portrait orbit',
-  'copper-orbit':'Copper orbit 8.1°',
+  'copper-orbit':'Copper orbit 8.1°','camellia':'Camellia 8.1°','saffron':'Saffron 8.1°',
   'color-flip':'Cyan / red flip','rgb-step':'RGB step','color-orbit':'Color orbit'
 }
 export const testSets:Record<string,{title:string; group:string; images:{name:string;url:string}[]; downloads?:{gif:string;zip:string}}> = {}
-const artwork=new Set(['alpine-light','poppy-bloom','hummingbird','blue-morpho','portrait-orbit','copper-orbit'])
+const artwork=new Set(['alpine-light','poppy-bloom','hummingbird','blue-morpho','portrait-orbit','copper-orbit','camellia','saffron'])
 for (const [path,url] of Object.entries(images).sort(([a],[b])=>a.localeCompare(b))) {
   const parts=path.split('/')
   const folder=parts[parts.length-2],name=parts[parts.length-1]
@@ -27,6 +31,8 @@ for (const [path,url] of Object.entries(images).sort(([a],[b])=>a.localeCompare(
 }
 testSets['10-portrait-orbit'].downloads={gif:portraitGif,zip:portraitZip}
 testSets['10-copper-orbit'].downloads={gif:copperGif,zip:copperZip}
+testSets['10-camellia'].downloads={gif:camelliaGif,zip:camelliaZip}
+testSets['10-saffron'].downloads={gif:saffronGif,zip:saffronZip}
 export const setGroups=['Color artwork','Color tests','Black and white'].map(title=>({
   title,sets:Object.entries(testSets).filter(([,set])=>set.group===title)
 }))

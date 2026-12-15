@@ -1,0 +1,88 @@
+.layer-grid {
+  display:grid;
+  grid-template-columns:minmax(245px, .87fr) minmax(330px,1.55fr) minmax(270px,1fr);
+  align-items:start;
+  padding:0;
+  margin:0;
+  border:0;
+  min-width:0;
+  gap:18px;
+}
+.layer-grid > section {min-width:0}
+.layer-grid .card-body {padding:15px;gap:14px}
+.layer-editor .icon svg,.layer-player svg {height:16px;width:16px}
+.layer-actions,.layer-tools,.layer-links,.layer-player,.depth-scale,.layer-slider>span {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.layer-actions {flex-wrap:wrap}
+.layer-actions .btn {min-height:42px}
+.layer-rows {display:grid;gap:4px;min-width:0}
+.layer-rows:empty {display:none}
+.layer-rows>div {
+  display:flex;
+  align-items:center;
+  border:1px solid transparent;
+  border-radius:8px;
+  min-width:0;
+  padding-right:6px;
+}
+.layer-rows .selected {background:var(--soft);border-color:var(--accent-border)}
+.layer-rows button:first-child {flex:1;min-width:0;padding:5px;text-align:left;justify-content:start;gap:10px;font-size:13px;font-weight:600}
+.layer-rows img {width:36px;height:42px;object-fit:cover;border-radius:4px;background:var(--inset)}
+.layer-rows span,.layer-tools strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.layer-rows small {display:block;font-size:11px;font-weight:450;color:var(--muted);margin-top:4px}
+.layer-rows .selected small,.layer-editor .icon[aria-pressed=true],.layer-links button,.depth-scale button,.layer-slider b {color:var(--accent)}
+.layer-links,.depth-scale,.layer-slider>span {justify-content:space-between}
+.layer-links button,.depth-scale button {font-size:12px;padding:2px 0}
+.layer-links button:last-child {color:var(--muted)}
+.layer-viewport {position:relative;display:grid;place-items:center;padding:15px}
+.layer-viewport canvas {width:min(100%,clamp(260px,38.67vh,440px));height:auto;aspect-ratio:2/3;box-shadow:0 10px 24px #0005}
+.layer-viewport p {position:absolute;color:var(--muted);font-size:13px}
+.layer-player {padding:14px 16px 10px;border-top:1px solid var(--line);gap:14px}
+.layer-player input {min-width:0;flex:1}
+.view-steps {display:grid;grid-template-columns:repeat(auto-fit,minmax(28px,1fr));gap:4px;padding:0 16px 16px}
+.view-steps button {min-height:28px;background:var(--control);border-radius:5px;font-size:12px;color:var(--label)}
+.view-steps button[aria-pressed=true] {background:var(--accent);color:var(--page)}
+.layer-tools {gap:4px}
+.layer-tools strong {flex:1;font-size:13px}
+.layer-settings .card-body,.layer-list .card-body,.layer-rows {grid-template-columns:minmax(0,1fr)}
+.layer-editor .icon {color:var(--label)}
+.layer-slider b {font-weight:550;font-variant-numeric:tabular-nums}
+.layer-slider input {margin:2px 0}
+.depth-scale {margin-top:-12px;font-size:11px;color:var(--muted)}
+.layer-settings .layer-actions .btn {flex:1}
+.layer-editor button:not(:disabled):hover {filter:brightness(1.25)}
+@media(max-width:1100px){
+  .top-inner {gap:14px}
+  .top-inner nav button {padding:10px 9px;font-size:13px}
+  .layer-grid {gap:12px;grid-template-columns:minmax(215px,1fr) minmax(285px,1.35fr) minmax(228px,1fr)}
+}
+@media(max-width:970px){
+  .top-inner {height:auto;flex-wrap:wrap;padding-top:12px;padding-bottom:8px;gap:10px}
+  .top-inner nav {order:3;width:100%}
+  .top-inner nav button {flex:1}
+  .layer-editor .title-row {align-items:start;flex-direction:column;gap:14px}
+}
+@media(max-width:840px){
+  .layer-grid {grid-template-columns:1fr 1fr}
+  .layer-stage {grid-area:1/1/2/3}
+  .layer-viewport canvas {width:min(100%,30vh)}
+}
+@media(max-width:590px){
+  .top-inner nav {display:grid;grid-template-columns:1fr 1fr}
+  .top-inner nav button {padding:9px 3px}
+  .layer-grid {grid-template-columns:minmax(0,1fr)}
+  .layer-stage {grid-area:1/1}
+  .layer-list {display:contents}
+  .layer-list section:last-child {order:4}
+  .layer-editor .title-row .layer-actions {width:100%;display:grid;grid-template-columns:1fr 1fr}
+  .layer-editor .title-row .export {grid-column:span 2}
+  .view-steps {grid-template-columns:repeat(10,1fr);padding:0 8px 10px;gap:2px}
+  .view-steps button {padding:0}
+}
+@media(max-width:400px){
+  .top-inner .brand {font-size:17px;gap:6px}
+  .top-inner .profile-btn {max-width:115px;font-size:11px}
+}

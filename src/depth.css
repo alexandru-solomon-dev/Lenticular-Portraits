@@ -1,0 +1,52 @@
+.depth-upload {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:8px 12px 8px 8px;
+  background:var(--control);
+  border:1px solid var(--field-border);
+  border-radius:8px;
+  cursor:pointer;
+  font-size:13px;
+  font-weight:600;
+}
+.depth-upload:focus-within,.depth-upload:hover {border-color:var(--accent)}
+.depth-upload input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.depth-upload img {width:50px;height:68px;object-fit:contain;background:var(--inset);border-radius:4px}
+.depth-upload span {min-width:0;flex:1}
+.depth-upload small {display:block;font-weight:400;color:var(--muted);margin-top:5px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.depth-upload svg {color:var(--accent)}
+.depth-workspace .layer-links a {color:var(--accent);font-size:12px}
+.depth-toggle,.depth-advice {display:flex;align-items:center;gap:7px;font-size:13px}
+.depth-advice {padding:16px}
+.depth-workspace .layer-stage .segments {margin:0 12px 12px}
+.depth-workspace .layer-stage .card-head {border-bottom:none}
+.depth-workspace .layer-viewport canvas {width:auto;height:auto;max-height:56vh;max-width:100%;aspect-ratio:auto}
+.depth-workspace .focus-picker {cursor:crosshair}
+.depth-stats {font-size:12px;color:var(--muted);background:var(--inset);border-radius:8px;display:grid;gap:12px;padding:14px}
+.depth-stats span {display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.depth-stats b {font-weight:550;color:var(--label);font-variant-numeric:tabular-nums}
+.depth-proof {display:block;width:100%;image-rendering:pixelated}
+@media(min-width:971px) and (max-width:1190px){
+  .top-inner {height:auto;flex-wrap:wrap;gap:10px;padding-block:12px}
+  .top-inner nav {order:3;width:100%}
+  .top-inner nav button {flex:1}
+}
+@media(max-width:700px){
+  .top-inner nav {display:grid;grid-template-columns:repeat(3,1fr)}
+  .top-inner nav button {padding:7px 2px;font-size:12px;gap:5px}
+}
+@media(max-width:510px){
+  .top-inner nav button {flex-direction:column;gap:4px}
+  .top-inner nav {grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
+  .top-inner nav button {font-size:11px;justify-content:flex-start;overflow-wrap:anywhere}
+}
+@media(max-width:590px){
+  .depth-workspace .layer-list section:last-child {order:0}
+}
+@media(max-width:400px){
+  .top-inner nav {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .top-inner nav button {flex-direction:row;align-items:center;justify-content:center}
+  .top-inner nav button svg {flex-shrink:0}
+}

@@ -1,6 +1,6 @@
 import { PDFDocument, grayscale, StandardFonts, drawObject, pushGraphicsState, popGraphicsState, concatTransformationMatrix, PrintScaling, rectangle, clip, endPath } from 'pdf-lib'
 import type { Mark } from './calibration'
-import { fmt, imageRect, pitch, printPlan, pxToMm, viewIndex, type Frame, type Profile } from './model'
+import { fmt, imageRect, pitch, printPlan, pxToMm, viewIndex, type Frame, type PrintFrame, type Profile } from './model'
 
 const pt=(mm:number)=>mm*72/25.4
 const pause=()=>new Promise<void>(r=>setTimeout(r,0))
@@ -110,7 +110,7 @@ export function alignmentGuides(g:ReturnType<typeof geometry>, p:Profile, mode:G
 }
 
 // Grid proofs reserve space for the lens guides before fitting each whole source view.
-export function artworkRect(f:Frame,g:ReturnType<typeof geometry>,guides:ReturnType<typeof alignmentGuides>) {
+export function artworkRect(f:PrintFrame,g:ReturnType<typeof geometry>,guides:ReturnType<typeof alignmentGuides>) {
   // Fit in millimetres first. The PDF may have different X and Y densities.
   const [first,last]=guides.rails
   const insetX=g.grid && last?.x>0 ? first.w : 0
@@ -122,7 +122,7 @@ export function artworkRect(f:Frame,g:ReturnType<typeof geometry>,guides:ReturnT
   return {x:(rect.x+insetX)*sx,y:(rect.y+insetY)*sy,width:rect.width*sx,height:rect.height*sy}
 }
 
-export async function artworkPdf(frames:Frame[],p:Profile,s:ArtSettings,progress:(n:number)=>void) {
+export async function artworkPdf(frames:PrintFrame[],p:Profile,s:ArtSettings,progress:(n:number)=>void) {
   const pdf=await createPage('Interlaced portrait | Lenticular Studio')
   await drawArtwork(pdf,frames,p,s,progress)
   return pdf.finish()
@@ -170,20 +170,15 @@ export async function comparisonPdf(frames:Frame[],p:Profile,s:ArtSettings,progr
   return pdf.finish()
 }
 
-async function drawArtwork(pdf:Awaited<ReturnType<typeof createPage>>,frames:Frame[],p:Profile,s:ArtSettings,progress:(n:number)=>void,placed?:ReturnType<typeof geometry>) {
-  const g=placed??geometry(s,p,frames.length)
+// Both file formats must sample identical stripes, including fractional pitch.
+export function* interlaceBands(frames:PrintFrame[],p:Profile,g:ReturnType<typeof geometry>,guides:ReturnType<typeof alignmentGuides>) {
   if(!g.plan.valid) throw Error('Use at least two views and allow one printer pixel per view across the ridges.')
-  const guides=alignmentGuides(g,p,s.guides)
   const canvas=document.createElement('canvas')
   canvas.width=g.cutW
   const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false})!
   const vertical=p.axis==='vertical'
   const effectivePpi=g.plan.across
   const indices=Uint16Array.from({length:vertical?g.cutW:g.cutH},(_,i)=>viewIndex(i+(vertical?g.left:g.top),pitch(p),effectivePpi,frames.length))
-  const {pageX,pageY}=g
-  const compressor=new CompressionStream('deflate')
-  const writer=compressor.writable.getWriter()
-  const compressed=new Response(compressor.readable).arrayBuffer()
   // Render full-size coordinates in strips to limit memory and preserve phase in proof crops.
   for(let row=0;row<g.cutH;row+=128) {
     const height=Math.min(128,g.cutH-row)
@@ -204,19 +199,32 @@ async function drawArtwork(pdf:Awaited<ReturnType<typeof createPage>>,frames:Fra
         }
       }
     }
+    yield {result,height,end:row+height}
+  }
+  canvas.width=canvas.height=1
+}
+
+async function drawArtwork(pdf:Awaited<ReturnType<typeof createPage>>,frames:PrintFrame[],p:Profile,s:ArtSettings,progress:(n:number)=>void,placed?:ReturnType<typeof geometry>) {
+  const g=placed??geometry(s,p,frames.length)
+  const guides=alignmentGuides(g,p,s.guides)
+  const {pageX,pageY}=g
+  const vertical=p.axis==='vertical'
+  const compressor=new CompressionStream('deflate')
+  const writer=compressor.writable.getWriter()
+  const compressed=new Response(compressor.readable).arrayBuffer()
+  for(const {result,end} of interlaceBands(frames,p,g,guides)) {
     await writer.write(result)
-    progress(Math.round((row+height)/g.cutH*98))
+    progress(Math.round(end/g.cutH*98))
     await pause()
   }
   await writer.close()
   pdf.embed(new Uint8Array(await compressed),g.cutW,g.cutH,false,pageX,pageY,g.printW,g.printH,g.rasterW,g.rasterH)
-  canvas.width=canvas.height=1
   if (guides.rails.length) {
     // The pattern is constant along each ridge. Reuse the artwork's pixel grid
     // across ridges and its fractional phase, including the proof crop offset.
     const offset = vertical ? g.left : g.top
-    const pattern = Uint8Array.from({ length: indices.length }, (_, i) =>
-      255 * viewIndex(i + offset, pitch(p), effectivePpi, 2))
+    const pattern = Uint8Array.from({ length: vertical?g.cutW:g.cutH }, (_, i) =>
+      255 * viewIndex(i + offset, pitch(p), g.plan.across, 2))
     for (const rail of guides.rails) {
       await pdf.raster(pattern, vertical ? pattern.length : 1, vertical ? 1 : pattern.length,
         true, pageX + rail.x, pageY + rail.y, rail.w, rail.h,

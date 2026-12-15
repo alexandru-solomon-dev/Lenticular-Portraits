@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, PanelsTopLeft, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
 import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type Profile } from './model'
 import { PrintFields, VerticalResolution } from './PrintSetup'
 import { calibration, paintSheet } from './calibration'
@@ -9,6 +9,8 @@ import { Modal, NumberField, Segments } from './ui'
 import { VisualGuide } from './guide/VisualGuide'
 import { Interlacer } from './Interlacer'
 import './style.css'
+import { LayerEditor } from './LayerEditor'
+import { DepthMap } from './DepthMap'
 
 const key='lenticular-studio.profiles.v1'
 function load() {
@@ -24,7 +26,7 @@ function App(){
   const [profiles,setProfiles]=useState(boot.profiles),[active,setActive]=useState(boot.active)
   const p=profiles.find(f=>f.id===active)??profiles[0]
   const [route,setRoute]=useState(()=>window.location.hash.slice(1))
-  const tab=route.startsWith('guide/')?'guide':route==='interlacer'?'art':'cal'
+  const tab=route.startsWith('guide/')?'guide':route==='interlacer'?'art':route==='layers'?'layers':route==='depth'?'depth':'cal'
   const guideId=route.slice('guide/'.length)
   useEffect(()=>{
     const navigate=()=>{
@@ -75,9 +77,17 @@ function App(){
       setMx('');setMy('');setRx('');setRy('')
     }
   }
-  function setTool(t:'cal'|'art'|'guide'){
-    window.location.hash = t==='cal'?'calibration':t==='art'?'interlacer':'guide/calibration-patterns'
+  function setTool(t:'cal'|'art'|'guide'|'layers'|'depth'){
+    window.location.hash = t==='cal'?'calibration':t==='art'?'interlacer':t==='layers'||t==='depth'?t:'guide/calibration-patterns'
     setZoom(1)
+  }
+  const [jobId,setJobId]=useState(0)
+  function sendLayers(next:Frame[]){
+    setStandaloneFrames(next)
+    setSettings(old=>({...old,mode:'full'}))
+    setJobId(id=>id+1)
+    setTool('art')
+    say(next.length+' views ready. Check the print profile and artwork size before exporting.')
   }
   async function download(compare=false){
     if(busy)return
@@ -117,9 +127,15 @@ function App(){
   const edgeWinner=winner===tests[0]||winner===tests[tests.length-1]
   function showResults(){setWinner(null);open('results')}
   return <><header className="topbar"><div className="top-inner"><div className="brand"><span className="brand-mark" aria-hidden="true"/><span>Lenticular <b>Studio</b></span></div>
-    <nav aria-label="Workspace"><button disabled={busy} aria-current={tab==='cal'?'page':undefined} className={tab==='cal'?'chosen':''} onClick={()=>setTool('cal')}><Ruler/>Calibration</button><button disabled={busy} aria-current={tab==='art'?'page':undefined} className={tab==='art'?'chosen':''} onClick={()=>setTool('art')}><Layers3/>Interlacer</button><button disabled={busy} aria-current={tab==='guide'?'page':undefined} className={tab==='guide'?'chosen':''} onClick={()=>setTool('guide')}><BookOpen/>Visual guide</button></nav>
+    <nav aria-label="Workspace"><button disabled={busy} aria-current={tab==='cal'?'page':undefined} className={tab==='cal'?'chosen':''} onClick={()=>setTool('cal')}><Ruler/>Calibration</button><button disabled={busy} aria-current={tab==='art'?'page':undefined} className={tab==='art'?'chosen':''} onClick={()=>setTool('art')}><Layers3/>Interlacer</button>
+      <button disabled={busy} aria-current={tab==='layers'?'page':undefined} className={tab==='layers'?'chosen':''} onClick={()=>setTool('layers')}><PanelsTopLeft/>3D Layer Editor</button>
+      <button disabled={busy} aria-current={tab==='depth'?'page':undefined} className={tab==='depth'?'chosen':''} onClick={()=>setTool('depth')}><Focus/>Depth Map</button>
+      <button disabled={busy} aria-current={tab==='guide'?'page':undefined} className={tab==='guide'?'chosen':''} onClick={()=>setTool('guide')}><BookOpen/>Visual guide</button></nav>
     <button className="profile-btn" onClick={()=>{setDraft(p.name);open('profile')}}><span className="profile-icon"><SlidersHorizontal size={15}/></span>{p.name}<ChevronDown size={14}/></button></div></header>
-    <main>{tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
+    <main>
+    <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendLayers} error={say}/></div>
+    <div hidden={tab!=='depth'}><DepthMap active={tab==='depth'} profile={p} message={say}/></div>
+    {tab==='layers'||tab==='depth'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
     <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button></div>
     {tab==='cal'?<div className="work-grid"><aside className="stack">
     <section className="card"><div className="card-head"><SlidersHorizontal/><h2>Sheet setup</h2></div><div className="card-body">
@@ -142,7 +158,7 @@ function App(){
     <li>At your intended viewing distance, tilt across the ridges. Pick the numbered band that switches from dark to light all at once. Use <b>Record measurements</b> to refine or save it.</li></ol><a className="guide-shortcut" href="#guide/read-calibration-sheet">See how to find the working LPI on this sheet</a></section>
     <div className="note"><Printer/><div><strong>Print at actual size</strong><p>Use A4 paper at 100% scale. Check both rulers before reading the pitch bands.</p></div><button onClick={()=>open('guide')} aria-label="Open print guide"><ChevronRight/></button></div></div></div>
     :null}</>}
-    <div hidden={tab!=='art'}><Interlacer frames={frames} setStandaloneFrames={setStandaloneFrames} activeProfile={p} updateProfile={updatePrint} compare={busy||loadingViews?undefined:()=>download(true)} settings={settings} change={setSettings} sheet={sheet} setSheet={setSheet} loading={loadingViews} setLoading={setLoadingViews} error={say}/></div>
+    <div hidden={tab!=='art'}><Interlacer key={jobId} frames={frames} setStandaloneFrames={setStandaloneFrames} activeProfile={p} updateProfile={updatePrint} compare={busy||loadingViews?undefined:()=>download(true)} settings={settings} change={setSettings} sheet={sheet} setSheet={setSheet} loading={loadingViews} setLoading={setLoadingViews} error={say}/></div>
     <footer><span><i/>Local workspace</span><button onClick={()=>open('guide')}><BookOpen size={15}/>Print guide</button></footer>
     {storageError&&<div className="note">Browser storage is unavailable. Download your profile to keep it.</div>}</main>
     {message&&<div className="toast" role="status">{message}<button className="icon" aria-label="Dismiss message" onClick={()=>say('')}><X size={15}/></button></div>}
