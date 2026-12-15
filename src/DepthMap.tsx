@@ -7,9 +7,7 @@ import { archive, encodeViews, paint, texture } from './layerOutput'
 import { artworkPdf, geometry, alignmentGuides, interlaceBands, type ArtSettings } from './pdf'
 import { interlacedPng } from './interlacePng'
 import { Modal, NumberField, Segments } from './ui'
-import portraitURL from '../output/depth-sets/saffron/portrait.jpg?inline'
-import mapURL from '../output/depth-sets/saffron/depth.png?inline'
-import sampleZIP from '../output/saffron.zip?url'
+import { depthSamples, type DepthSample } from './depthSamples'
 import './depth.css'
 
 type Input={name:string;url:string;image:Texture}
@@ -76,17 +74,19 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     return {photo,field}
   },[pair])
   const mismatch=pair&&Math.abs(pair.photo.image.width/pair.photo.image.height/(pair.map.image.width/pair.map.image.height)-1)>.01
+  const sample=depthSamples.find(item=>item.photo===pair?.photo.url && item.map===pair?.map.url)
+  const partial=!sample&&depthSamples.find(item=>item.photo===pair?.photo.url || item.map===pair?.map.url)
 
   function patch(changes:Partial<DepthSettings>){configure(old=>({...old,...changes}))}
   function release(url:string){if(inputURLs.current.delete(url))URL.revokeObjectURL(url)}
   function show(next:Preview){play(false);setMode(next)}
-  async function loadSample(){
-    setTask('Loading Saffron…')
-    show('orbit')
+  async function loadSample(item:DepthSample){
+    setTask('Loading '+item.name+'…')
+    play(false)
     try{
-      const [photo,map]=await Promise.all([read(portraitURL,'Saffron'),read(mapURL,'Saffron depth')])
+      const [photo,map]=await Promise.all([read(item.photo,item.name),read(item.map,item.name+' depth')])
       inputURLs.current.forEach(release)
-      setPair({photo,map});configure(saffron);position(.5)
+      setPair({photo,map})
     }catch{message('Could not decode the sample images.')}
     finally{setTask('')}
   }
@@ -105,7 +105,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     finally{setTask('')}
   }
   useEffect(()=>{
-    if(active&&!started.current){started.current=true;void loadSample()}
+    if(active&&!started.current){started.current=true;void loadSample(depthSamples[0])}
     if(!active)play(false)
   },[active])
   useEffect(()=>()=>inputURLs.current.forEach(release),[])
@@ -184,6 +184,16 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
       <div className="stack layer-list">
         <section className="card"><div className="card-head"><Images/><h2>Image pair</h2></div>
           <div className="card-body">
+            <div className="depth-samples" role="group" aria-label="Sample portraits">
+              {depthSamples.map(item=><button key={item.name} aria-pressed={sample===item}
+                aria-label={'Load '+item.name} onClick={()=>void loadSample(item)}>
+                <img src={item.photo} alt=""/>{item.name}
+              </button>)}
+            </div>
+            {sample&&<div className="layer-links">
+              <a href={sample.zip} download={sample.name.toLowerCase()+'.zip'}>Sample ZIP</a>
+              <a href={sample.gif} download={sample.name.toLowerCase()+'.gif'}>Download GIF</a>
+            </div>}
             {(['photo','map'] as const).map(key=><label key={key} className="depth-upload">
               {pair&&<img src={pair[key].url} alt=""/>}
               <span>{key==='photo'?'Source image':'Depth map'}<small>{pair?.[key].name}</small></span><Upload size={15}/>
@@ -191,9 +201,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
             </label>)}
             <p className="hint">Click either image to replace it. Match the crop in both files.</p>
             {mismatch&&<p role="alert" className="hint warning">Aspect ratios differ. The map will stretch to the source image.</p>}
-            {pair&&((pair.map.url===mapURL)!==(pair.photo.url===portraitURL))&&<p className="hint warning">One input still uses Saffron. Choose the matching file before exporting.</p>}
-            <div className="layer-links"><button onClick={()=>void loadSample()}><RotateCcw size={14}/>Load Saffron</button>
-              <a href={sampleZIP} download="saffron.zip">Sample ZIP</a></div>
+            {partial&&<p className="hint warning">One input still uses {partial.name}. Choose the matching file before exporting.</p>}
           </div>
         </section>
         <section className="card"><div className="card-head"><Aperture/><h2>View generation</h2></div>

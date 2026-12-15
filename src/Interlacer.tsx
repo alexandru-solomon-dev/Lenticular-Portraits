@@ -3,12 +3,12 @@ import { Images, ImagePlus, ChevronUp, ChevronDown, Trash2, Scan, Layers3, Crop,
 import { makeId, printPlan, saveFile, type Frame, type Profile } from './model'
 import { PrintSetup } from './PrintSetup'
 import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode, type SheetTest } from './pdf'
-import { setGroups, testSets } from './testSets'
+import { renderSample, setGroups, testSets } from './testSets'
 import { Modal, NumberField } from './ui'
 
 function SetPreview({id}:{id:string}) {
   const [open,setOpen]=useState(false)
-  const {title,downloads,images}=testSets[id]
+  const {title,downloads,count}=testSets[id]
   if(!downloads)return null
   const name=id.slice(3)
   return <>
@@ -16,7 +16,7 @@ function SetPreview({id}:{id:string}) {
     {open&&<Modal title={title} close={()=>setOpen(false)}>
       <img className="set-animation" src={downloads.gif} alt={title+' animated preview'}/>
       <div className="modal-actions set-downloads">
-        <a className="btn" href={downloads.zip} download={name+'.zip'}><Download size={15}/>{images.length} views (ZIP)</a>
+        <a className="btn" href={downloads.zip} download={name+'.zip'}><Download size={15}/>{count} views (ZIP)</a>
         <a className="btn" href={downloads.gif} download={name+'.gif'}><Download size={15}/>Download GIF</a>
       </div>
     </Modal>}
@@ -117,9 +117,10 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     if(opening.current || (!library&&!files?.length))return
     opening.current=true
     setLoading(true)
-    const sources=library?testSets[library].images:Array.from(files!).map(file=>({name:file.name,url:URL.createObjectURL(file)}))
+    const set=library?testSets[library]:undefined
+    const sources=set?('images' in set?set.images:[]):Array.from(files!).map(file=>({name:file.name,url:URL.createObjectURL(file)}))
     try {
-      const batch:Frame[]=[]
+      const batch:Frame[]=set&&'sample' in set?await renderSample(set.sample):[]
       for(const {name,url} of sources){
         const image=new Image()
         image.src=url
@@ -149,7 +150,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     <div className={grid?"work-grid grid-workspace":"work-grid"}><aside className="stack">
     <section className="card"><div className="card-head"><Images/><h2>{grid?'Source views · cell '+settings.paperCell:'Source views'}</h2><span className="count">{frames.length}</span></div>
     <div className="card-body"><input type="file" ref={input} accept="image/*" multiple hidden onChange={e=>void loadViews(e.target.files)}/>
-    {!grid&&<div className="set-picker"><label className="field">Image sets<select aria-label="Image sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{setGroups.map(group=><optgroup label={group.title} key={group.title}>{group.sets.map(([key,set])=><option value={key} key={key}>{set.title} · {set.images.length} views</option>)}</optgroup>)}</select></label>
+    {!grid&&<div className="set-picker"><label className="field">Image sets<select aria-label="Image sets" value={setId} onChange={e=>chooseSet(e.target.value)}>{setGroups.map(group=><optgroup label={group.title} key={group.title}>{group.sets.map(([key,set])=><option value={key} key={key}>{set.title} · {set.count} views</option>)}</optgroup>)}</select></label>
       <button className="btn" disabled={loading} onClick={()=>void loadViews(null,setId)}>{frames.length?'Replace views with set':'Load set'}</button>
       <SetPreview id={setId}/></div>}
     <button className={'drop '+(drag?'drag':'')} disabled={loading} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadViews(e.dataTransfer.files)}}><ImagePlus size={24}/><strong>{loading?'Opening images…':'Add images'}</strong><small>Choose files or drop them here</small></button>
@@ -188,8 +189,8 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       {selected&&<button className="btn" disabled={loading} onClick={()=>{writeCell(selected.cell,t=>({...t,frames:[]}));select(0);blend(0)}}>Clear cell</button>}</div>
       <p className="hint">Click a cell, then choose its set.</p>
       {setGroups.map(group=><div className="set-group" key={group.title}><h3>{group.title}</h3><div className="cell-choices" role="group" aria-label={group.title}>{group.sets.map(([id,set])=>
-        <button key={id} disabled={loading} aria-pressed={selected?.setId===id} aria-label={set.title+' · '+set.images.length+' views'} onClick={()=>void loadViews(null,id)}>
-        <img src={set.images[0].url} alt=""/><span>{set.title}<small>{set.images.length} views</small></span></button>)}</div>
+        <button key={id} disabled={loading} aria-pressed={selected?.setId===id} aria-label={set.title+' · '+set.count+' views'} onClick={()=>void loadViews(null,id)}>
+        <img src={set.cover} alt=""/><span>{set.title}<small>{set.count} views</small></span></button>)}</div>
         {selected?.setId&&testSets[selected.setId].group===group.title&&<SetPreview id={selected.setId}/>}</div>)}
       {invalid.length>0&&<p className="hint warning" role="status">Check cells {invalid.map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
     </div>}
