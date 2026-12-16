@@ -74,6 +74,17 @@ export function stripeIndex(pixel: number, lpi: number, ppi: number, views: numb
 export function viewIndex(pixel: number, lpi: number, ppi: number, views: number) {
   return stripeIndex(pixel, lpi, ppi, views) % views
 }
+// A slot is a physical stripe within one lens, counted from the left or top.
+// Keep the original print order unless the user reverses this artwork.
+export function sourceForSlot(slot:number, views:number, reverseStripes=false) {
+  return reverseStripes ? views-1-slot : slot
+}
+// In one centred viewing zone, movement to the right (or down) exposes
+// stripes from the opposite edge of the lens. Position spans 0 to 1.
+export function visibleView(position:number, views:number, reverseStripes=false) {
+  const step=Math.min(views-1,Math.max(0,Math.floor(position*views)))
+  return sourceForSlot(views-1-step,views,reverseStripes)
+}
 export function bands(center: number, fine: boolean) {
   return Array.from({ length: 11 }, (_, k) => Number((center + (k - 5) * (fine ? 0.01 : 0.1)).toFixed(3)))
 }

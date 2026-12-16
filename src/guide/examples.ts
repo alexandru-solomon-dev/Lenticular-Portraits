@@ -71,7 +71,7 @@ export const examples: Example[] = [
     expected: 'The foreground object advances in consistent steps through views 1, 2, 3, 4 and 5.',
     fault: 'Views 3 and 4 have traded places. The foreground jumps forward, back, then forward again.',
     cause: 'An out-of-order camera frame interrupts the look-around sequence. Uneven spacing between camera positions can also make motion jump.',
-    check: 'Scrub the source list in Interlacer before printing. Reorder frames by camera angle, then proof a strip. If the jump is visible in the source preview, fix the sequence there first.'
+    check: 'Scrub the source views in Interlacer and fix any jumps in camera angle. Open 3D print preview and drag from left to right. If the whole sequence runs backwards, turn on Reverse print direction and proof a strip.'
   },
   {
     id: 'a4-wide-bands', group: 'Full A4 prints', title: 'Wide repeating bands',

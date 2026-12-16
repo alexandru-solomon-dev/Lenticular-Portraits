@@ -7,6 +7,7 @@ import { archive, encodeViews, paint, texture } from './layerOutput'
 import { artworkPdf, geometry, alignmentGuides, interlaceBands, type ArtSettings } from './pdf'
 import { interlacedPng } from './interlacePng'
 import { Modal, NumberField, Segments } from './ui'
+import { PrintPreview } from './PrintPreview'
 import { depthSamples, type DepthSample } from './depthSamples'
 import './depth.css'
 
@@ -132,6 +133,15 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     }else paint(target,mode==='photo'?photo:depthView(photo,field,config,angle))
   },[active,small,mode,config,angle])
 
+  function previewFrame(i:number) {
+    const {photo,field}=small!
+    const image=document.createElement('canvas')
+    image.width=photo.width
+    image.height=photo.height
+    paint(image,depthView(photo,field,config,viewAngle(i,count,sweep)))
+    return {image,x:0,y:0,zoom:1}
+  }
+
   async function generate(kind:Output){
     if(!pair||busy||(!valid&&kind!=='zip'))return
     const frames:(PrintFrame & {image:HTMLCanvasElement})[]=[]
@@ -175,6 +185,8 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
   return <div className="layer-editor depth-workspace">
     <div className="title-row"><div><h1>Depth Map</h1><p>Turn one photograph and its grayscale depth map into an interlaced print.</p></div>
       <div className="layer-actions">
+        <PrintPreview count={count} frameAt={previewFrame} profile={print} layout={layout}
+          disabled={!small||busy} onOpen={()=>play(false)} onReverse={reverseStripes=>setLayout({...layout,reverseStripes})}/>
         <button className="btn" disabled={!pair||busy} onClick={()=>void generate('zip')}><Download size={15}/>Set ZIP</button>
         <button className="btn" disabled={!valid} onClick={()=>void generate('pdf')}><FileText size={16}/>A4 PDF</button>
         <button className="primary export" disabled={!valid} onClick={()=>void generate('png')}><FileImage size={17}/>Export interlaced PNG</button>
@@ -248,7 +260,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
           <Segments label="Ridge direction" value={print.axis} onChange={axis=>setPrint({...print,axis})} items={[[ 'vertical','Vertical' ],['horizontal','Horizontal']]}/>
           <button className="btn" onClick={()=>setPrint({...profile,stripeMode:'native'})}>Use active pitch and resolution</button>
           <div className="mini-rule"/>
-          <label className="field">Artwork size<select aria-label="Depth artwork size" value={layout.width===210?'full':'margin'} onChange={e=>setLayout(e.target.value==='full'?fullPage:{...fullPage,width:190,height:277})}>
+          <label className="field">Artwork size<select aria-label="Depth artwork size" value={layout.width===210?'full':'margin'} onChange={e=>setLayout({...layout,...(e.target.value==='full'?fullPage:{width:190,height:277})})}>
             <option value="full">A4 edge to edge</option><option value="margin">A4 with 10 mm margins</option>
           </select></label>
           <div className="depth-stats">

@@ -84,9 +84,12 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       return
     }
     if(v.mode && v.mode!==settings.mode) {
-      if(grid) setStandaloneFrames(frames)
+      if(grid) {
+        setStandaloneFrames(frames)
+        v={...v,reverseStripes:selected?.reverseStripes}
+      }
       else if(v.mode==='grid' && frames.length && !sheet.some(t=>t.cell===settings.paperCell)) {
-        writeCell(settings.paperCell,t=>({...t,frames}))
+        writeCell(settings.paperCell,t=>({...t,frames,reverseStripes:settings.reverseStripes}))
       }
     }
     if(v.paperCell!==undefined || v.mode) {select(0);blend(0)}
@@ -146,6 +149,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     if(selected)writeCell(selected.cell,t=>({...t,profile:next}))
   }
   return <><PrintSetup p={p} views={frames.length} edit={editPrint} compare={compare} cell={grid?settings.paperCell:undefined}
+    reverseStripes={grid?selected?.reverseStripes:settings.reverseStripes}
     restore={selected&&p!==activeProfile?()=>writeCell(selected.cell,t=>({...t,profile:activeProfile})):undefined}/>
     <div className={grid?"work-grid grid-workspace":"work-grid"}><aside className="stack">
     <section className="card"><div className="card-head"><Images/><h2>{grid?'Source views · cell '+settings.paperCell:'Source views'}</h2><span className="count">{frames.length}</span></div>
@@ -154,7 +158,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       <button className="btn" disabled={loading} onClick={()=>void loadViews(null,setId)}>{frames.length?'Replace views with set':'Load set'}</button>
       <SetPreview id={setId}/></div>}
     <button className={'drop '+(drag?'drag':'')} disabled={loading} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadViews(e.dataTransfer.files)}}><ImagePlus size={24}/><strong>{loading?'Opening images…':'Add images'}</strong><small>Choose files or drop them here</small></button>
-    <p className="hint">Arrange views in the order they should appear as you tilt. For a look-around, add consecutive camera angles from one side of the subject to the other.</p>
+    <p className="hint">Arrange views by camera angle. Use 3D print preview to check how the lens shows them and reverse the print direction if needed.</p>
     {frames.length>0&&<><div className="frames">{frames.map((frame,i)=><button key={frame.id} className={i===index?'active':''} onClick={()=>select(i)}><img src={frame.url} alt=""/><span>{frame.name}</span><small>{i+1}</small></button>)}</div><div className="frame-tools"><button disabled={index===0} onClick={()=>move(-1)} aria-label="Move view earlier"><ChevronUp/></button><button disabled={index===frames.length-1} onClick={()=>move(1)} aria-label="Move view later"><ChevronDown/></button><button aria-label="Remove selected view" onClick={()=>{editFrames(list=>list.filter(t=>t.id!==f.id))}}><Trash2/></button></div></>}
     </div></section>
     <section className="card"><div className="card-head"><Crop/><h2>Print layout</h2></div><div className="card-body">

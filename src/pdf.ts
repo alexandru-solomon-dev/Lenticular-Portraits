@@ -1,6 +1,6 @@
 import { PDFDocument, grayscale, StandardFonts, drawObject, pushGraphicsState, popGraphicsState, concatTransformationMatrix, PrintScaling, rectangle, clip, endPath } from 'pdf-lib'
 import type { Mark } from './calibration'
-import { fmt, imageRect, pitch, printPlan, pxToMm, viewIndex, type Frame, type PrintFrame, type Profile } from './model'
+import { fmt, imageRect, pitch, printPlan, pxToMm, sourceForSlot, viewIndex, type Frame, type PrintFrame, type Profile } from './model'
 
 const pt=(mm:number)=>mm*72/25.4
 const pause=()=>new Promise<void>(r=>setTimeout(r,0))
@@ -54,10 +54,13 @@ export type Output='grid'|'strip'|'full'
 export type GuideMode = 'auto' | 'inside' | 'off'
 export interface ArtSettings {
   width:number; height:number; mode:Output; stripAt:number; guides:GuideMode
-  gridX:number; gridY:number; paperCell:number
+  gridX:number; gridY:number; paperCell:number; reverseStripes?:boolean
 }
 export interface SheetTest {
-  cell:number; frames:Frame[]; profile:Profile; guides:GuideMode; setId?:string
+  cell:number; frames:Frame[]; profile:Profile; guides:GuideMode; setId?:string; reverseStripes?:boolean
+}
+export function cellLayout(layout:ArtSettings,test:SheetTest):ArtSettings {
+  return {...layout,mode:'grid',paperCell:test.cell,guides:test.guides,reverseStripes:test.reverseStripes}
 }
 // Keep the physical index independent of each cell's pitch and view count.
 function cellBounds(cell:number, s:ArtSettings) {
@@ -77,7 +80,7 @@ export function geometry(s:ArtSettings,p:Profile,views:number) {
   const printH=s.mode==='strip'&&vertical?Math.min(h,18):h
   const cutW=coverPixels(printW,ppiX),cutH=coverPixels(printH,ppiY)
   const left=Math.round((cols-cutW)*s.stripAt/100),top=Math.round((rows-cutH)*s.stripAt/100)
-  return {w,h,cols,rows,cutW,cutH,left,top,printW,printH,plan,grid:!!cell,
+  return {w,h,cols,rows,cutW,cutH,left,top,printW,printH,plan,grid:!!cell,reverseStripes:s.reverseStripes,
     rasterW:pxToMm(cutW,ppiX),rasterH:pxToMm(cutH,ppiY),
     pageX:cell?.pageX??(210-printW)/2,pageY:cell?.pageY??(297-printH)/2}
 }
@@ -131,7 +134,7 @@ export async function artworkPdf(frames:PrintFrame[],p:Profile,s:ArtSettings,pro
 export async function testSheetPdf(tests:SheetTest[],layout:ArtSettings,progress:(n:number)=>void) {
   const pdf=await createPage('A4 test sheet | Lenticular Studio')
   for(const [i,test] of tests.entries()) {
-    const settings={...layout,mode:'grid' as const,paperCell:test.cell,guides:test.guides}
+    const settings=cellLayout(layout,test)
     await drawArtwork(pdf,test.frames,test.profile,settings,n=>progress(Math.round((i+n/100)*100/tests.length)))
   }
   return pdf.finish()
@@ -178,7 +181,10 @@ export function* interlaceBands(frames:PrintFrame[],p:Profile,g:ReturnType<typeo
   const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false})!
   const vertical=p.axis==='vertical'
   const effectivePpi=g.plan.across
-  const indices=Uint16Array.from({length:vertical?g.cutW:g.cutH},(_,i)=>viewIndex(i+(vertical?g.left:g.top),pitch(p),effectivePpi,frames.length))
+  const indices=Uint16Array.from({length:vertical?g.cutW:g.cutH},(_,i)=>{
+    const slot=viewIndex(i+(vertical?g.left:g.top),pitch(p),effectivePpi,frames.length)
+    return sourceForSlot(slot,frames.length,g.reverseStripes)
+  })
   // Render full-size coordinates in strips to limit memory and preserve phase in proof crops.
   for(let row=0;row<g.cutH;row+=128) {
     const height=Math.min(128,g.cutH-row)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, Printer } from 'lucide-react'
-import { compatibleViews, fmt, pitch, printPlan, viewIndex, type Profile } from './model'
+import { compatibleViews, fmt, pitch, printPlan, sourceForSlot, viewIndex, type Profile } from './model'
 import { NumberField, Segments } from './ui'
 
 type Edit = (values: Partial<Profile>) => void
@@ -42,7 +42,7 @@ function MeasuredPitch({p,edit}:{p:Profile; edit:Edit}) {
 }
 
 // Show actual complete runs from the same pixel-centre rule used by the PDF.
-function StripeSample({p,views}:{p:Profile;views:number}) {
+function StripeSample({p,views,reverseStripes}:{p:Profile;views:number;reverseStripes?:boolean}) {
   const {across,pixels}=printPlan(p,views)
   const count=Math.min(views*2,8)
   const widths=Array<number>(count).fill(0)
@@ -54,11 +54,11 @@ function StripeSample({p,views}:{p:Profile;views:number}) {
     widths[run]++
   }
   return <div className="stripe-sample" aria-label="First stripe widths in PDF pixels">
-    {widths.map((width,i)=><span key={i} style={{flex:width}} title={`View ${i%views+1} · ${width} px`}>{width}</span>)}
+    {widths.map((width,i)=><span key={i} style={{flex:width}} title={`View ${sourceForSlot(i%views,views,reverseStripes)+1} · ${width} px`}>{width}</span>)}
   </div>
 }
 
-export function PrintSetup({p,views,edit,cell,restore,compare}:{p:Profile;views:number;edit:Edit;cell?:number;restore?:()=>void;compare?:()=>void}) {
+export function PrintSetup({p,views,edit,cell,restore,compare,reverseStripes}:{p:Profile;views:number;edit:Edit;cell?:number;restore?:()=>void;compare?:()=>void;reverseStripes?:boolean}) {
   const plan=printPlan(p,views)
   const axis=p.axis==='vertical'?'X':'Y'
   const variable=plan.valid&&!plan.exact&&!plan.adjusted
@@ -88,7 +88,7 @@ export function PrintSetup({p,views,edit,cell,restore,compare}:{p:Profile;views:
             <>
               <div className="stripe-stats"><strong className={variable?'warning':''}>{fmt(plan.pixels)} px per view{variable?' on average':''}</strong>
                 <span>{fmt(plan.ppiX)} × {fmt(plan.ppiY)} PPI in PDF</span></div>
-              <StripeSample p={p} views={views}/>
+              <StripeSample p={p} views={views} reverseStripes={reverseStripes}/>
               <p className="hint">{plan.native} PPI ÷ {pitch(p)} LPI ÷ {views} views = {fmt(plan.ratio)} px. {variable?
                 <>Stripes use {plan.whole} or {plan.whole+1} pixels to hold pitch. Choose equal pixels for {fmt(plan.lower)} PPI on {axis}.
                   {alternatives.length>0&&<> At {plan.native} PPI, {alternatives.join(' or ')} views fit evenly.</>}</>:

@@ -1,0 +1,38 @@
+.lens-trigger {min-height:42px;white-space:nowrap}
+.lens-trigger svg,.lens-meta b {color:var(--accent)}
+.lens-trigger span {padding-left:9px;border-left:1px solid var(--field-border);font-weight:500;color:var(--label)}
+dialog:has(.lens-preview) {width:860px;max-width:calc(100vw - 24px);max-height:94dvh}
+.modal:has(.lens-preview) {min-width:0;gap:14px}
+.lens-preview {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:22px}
+.lens-stage {
+  display:flex;align-items:center;justify-content:center;min-width:0;
+  height:clamp(410px,64dvh,630px);border:1px solid var(--line);border-radius:10px;
+  padding:24px;overflow:hidden;perspective:1150px;user-select:none;touch-action:none;cursor:ew-resize;
+}
+.lens-stage[data-axis=horizontal] {cursor:ns-resize}
+.lens-stage canvas {
+  max-width:100%;max-height:100%;width:auto;height:auto;
+  background:white;box-shadow:0 2px 2px #787781,0 12px 30px #0008;pointer-events:none;
+}
+.lens-controls {display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0}
+.lens-controls p,.lens-ticks {font-size:13px;line-height:1.5;color:var(--muted)}
+.lens-meta,.lens-ticks,.lens-player,.lens-reverse {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lens-meta {font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.lens-meta span {font-size:12px;color:var(--accent);background:var(--soft);border-radius:6px;padding:5px 8px}
+.lens-player>div {flex:1;min-width:0}
+.lens-player input {width:100%;margin:0}
+.lens-ticks {font-size:12px}
+.lens-reverse {cursor:pointer;background:var(--control);border:1px solid var(--field-border);border-radius:8px;padding:12px;font-weight:600;font-size:13px}
+.lens-reverse:has(:checked) {background:var(--soft);border-color:var(--accent-border);color:var(--accent)}
+.lens-reverse input {margin:0 0 0 auto;width:17px;height:17px;cursor:pointer}
+.lens-controls .lens-advice {font-size:12px;line-height:1.55;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:700px){
+  .modal:has(.lens-preview) {padding:14px}
+  .lens-preview {grid-template-columns:minmax(0,1fr);gap:12px}
+  .lens-stage {height:clamp(170px,calc(92dvh - 430px),50dvh);padding:14px}
+  .lens-controls {gap:8px}
+  .lens-controls p {font-size:12px}
+}
+@media(max-width:590px){
+  .layer-editor .title-row .lens-trigger {grid-column:span 2}
+}

@@ -4,15 +4,23 @@ import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileTex
 import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type Profile } from './model'
 import { PrintFields, VerticalResolution } from './PrintSetup'
 import { calibration, paintSheet } from './calibration'
-import { artworkPdf, calibrationPdf, comparisonPdf, testSheetPdf, type SheetTest, type ArtSettings } from './pdf'
+import { artworkPdf, calibrationPdf, cellLayout, comparisonPdf, testSheetPdf, type SheetTest, type ArtSettings } from './pdf'
 import { Modal, NumberField, Segments } from './ui'
 import { VisualGuide } from './guide/VisualGuide'
 import { Interlacer } from './Interlacer'
+import { PrintPreview } from './PrintPreview'
+import { decodeImage } from './layerOutput'
+import { testSets } from './testSets'
 import './style.css'
 import { LayerEditor } from './LayerEditor'
 import { DepthMap } from './DepthMap'
 
 const key='lenticular-studio.profiles.v1'
+const demo=testSets['10-camellia']
+async function demoFrame(index:number) {
+  if(!('images' in demo))throw Error('Missing demo views')
+  return {image:await decodeImage(demo.images[index].url),zoom:1,x:0,y:0}
+}
 function load() {
   try{
     const data=JSON.parse(localStorage.getItem(key)||'null')
@@ -42,8 +50,13 @@ function App(){
   const [settings,setSettings]=useState<ArtSettings>({width:190,height:277,mode:'grid',stripAt:40,guides:'auto',gridX:3,gridY:3,paperCell:1})
   const [sheet,setSheet]=useState<SheetTest[]>([])
   const [loadingViews,setLoadingViews]=useState(false)
-  const selectedTest=sheet.find(t=>t.cell===settings.paperCell)
-  const frames=settings.mode==='grid'?selectedTest?.frames??[]:standaloneFrames
+  const currentTest=settings.mode==='grid'?sheet.find(t=>t.cell===settings.paperCell):undefined
+  const frames=settings.mode==='grid'?currentTest?.frames??[]:standaloneFrames
+  const currentLayout=currentTest?cellLayout(settings,currentTest):settings
+  function reversePrint(reverseStripes:boolean) {
+    if(currentTest)setSheet(old=>old.map(t=>t.cell===currentTest.cell?{...t,reverseStripes}:t))
+    else setSettings(old=>({...old,reverseStripes}))
+  }
   const exportSheet=tab==='art' && settings.mode==='grid' && sheet.length>0
   const invalidTest=sheet.find(t=>!printPlan(t.profile,t.frames.length).valid)
   const liveUrls=useRef(new Set<string>())
@@ -84,7 +97,7 @@ function App(){
   const [jobId,setJobId]=useState(0)
   function sendLayers(next:Frame[]){
     setStandaloneFrames(next)
-    setSettings(old=>({...old,mode:'full'}))
+    setSettings(old=>({...old,mode:'full',reverseStripes:false}))
     setJobId(id=>id+1)
     setTool('art')
     say(next.length+' views ready. Check the print profile and artwork size before exporting.')
@@ -96,9 +109,8 @@ function App(){
       await new Promise(r=>setTimeout(r,30))
       if(tab==='cal' && (center+(fine?0.05:0.5))*2>printerPpi(p)) throw Error('Increase output PPI across the ridges to sample both stripes of every pitch band.')
       if(compare) {
-        const test=settings.mode==='grid'?selectedTest:undefined
-        const profile=test?.profile??p
-        const blob=await comparisonPdf(frames,profile,{...settings,guides:test?.guides??settings.guides},setProgress)
+        const profile=currentTest?.profile??p
+        const blob=await comparisonPdf(frames,profile,currentLayout,setProgress)
         saveFile(blob,`stripe-comparison-${pitch(profile)}lpi-${frames.length}views-${printerPpi(profile)}ppi-A4.pdf`)
         say('Comparison ready. Print both strips on A4 at Actual size (100%).')
         return
@@ -136,7 +148,13 @@ function App(){
     <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendLayers} error={say}/></div>
     <div hidden={tab!=='depth'}><DepthMap active={tab==='depth'} profile={p} message={say}/></div>
     {tab==='layers'||tab==='depth'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
-    <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button></div>
+    <div className="layer-actions">
+      {tab==='art'&&<PrintPreview count={frames.length||demo.count} frameAt={frames.length?i=>frames[i]:demoFrame}
+        profile={currentTest?.profile??p} disabled={busy||loadingViews}
+        layout={frames.length?currentLayout:{...settings,mode:'full',width:100,height:150,guides:'off'}}
+        onReverse={frames.length?reversePrint:undefined}/>}
+      <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button>
+    </div></div>
     {tab==='cal'?<div className="work-grid"><aside className="stack">
     <section className="card"><div className="card-head"><SlidersHorizontal/><h2>Sheet setup</h2></div><div className="card-body">
     <PrintFields p={p} edit={updateSetting} showHelp/>
