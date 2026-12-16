@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Eye, Pause, Play, Repeat2, RotateCcw } from 'lucide-react'
-import { visibleView, type PrintFrame, type Profile } from './model'
+import { Eye, Pause, Play, Repeat2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { pitch, visibleView, type PrintFrame, type Profile } from './model'
+import { FoilCanvas, FoilControls, useFoil } from './FoilPreview'
+import { eyeRays, stripeMix } from './foil'
+import type { Point } from './focus'
 import { alignmentGuides, artworkRect, geometry, type ArtSettings, type SheetTest } from './pdf'
 import { Modal, Segments } from './ui'
 import './printPreview.css'
@@ -46,16 +49,28 @@ export function PrintPreview(props:PreviewProps) {
 }
 
 export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,disabled}:PreviewProps & {close?:()=>void}) {
-  const [position,setPosition]=useState(.18)
-  const [playing,setPlaying]=useState(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const {foil,anchor,setAnchor}=useFoil()
+  const source=sheet?.find(test=>test.cell===layout.paperCell)?.frames??frameAt
+  const point=anchor?.source===source?anchor.point:undefined
+  const [selecting,setSelecting]=useState(false)
+  const [matched,setMatched]=useState<boolean>()
+  const [ridges,setRidges]=useState(48)
+  const picking=foil.enabled&&selecting
+  const [position,setPosition]=useState(foil.enabled ? .5 : .18)
+  const [playing,setPlaying]=useState(()=>!foil.enabled&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [inspect,setInspect]=useState(false)
+  const [centre,setCentre]=useState({x:.5,y:.5})
+  const magnified=foil.enabled&&inspect&&!picking
   const [demoReverse,setDemoReverse]=useState(false)
   const [scopeMode,setScopeMode]=useState<'cell'|'sheet'>('cell')
   const [failed,setFailed]=useState(false)
   const canvas=useRef<HTMLCanvasElement>(null)
+  const paper=useRef<HTMLDivElement>(null)
   const stage=useRef<HTMLDivElement>(null)
   const [size,setSize]=useState({width:320,height:400})
   const vertical=profile.axis==='vertical'
   const reversed=onReverse?!!layout.reverseStripes:demoReverse
+  const foilLayout=useMemo(()=>onReverse?layout:{...layout,reverseStripes:reversed},[layout,reversed,!!onReverse])
   const index=visibleView(position,count,reversed)
   const g=useMemo(()=>geometry(layout,profile,count),[layout,profile,count])
   const guides=useMemo(()=>alignmentGuides(g,profile,layout.guides),[g,profile,layout.guides])
@@ -65,8 +80,20 @@ export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,d
   const wholeSheet=g.grid&&sheet&&scopeMode==='sheet'
   const full=layout.mode==='full'||wholeSheet
   const paperWidth=full?210:g.printW,paperHeight=full?297:g.printH
-  const aspect=paperWidth/paperHeight
+  const aspect=picking?g.printW/g.printH:paperWidth/paperHeight
   const width=Math.min(size.width*.84,size.height*.8*aspect)
+  const rays=eyeRays(foil,position,profile.axis,profile.axis)
+  const offset=wholeSheet?(vertical?g.pageX+g.printW/2-105:g.pageY+g.printH/2-148.5):0
+  const eyeView=(ray:(x:number)=>number)=>stripeMix(ray(offset),count,reversed,foil.spread).index+1
+  const readout=foil.enabled?'Centre · L '+eyeView(rays.left)+' · R '+eyeView(rays.right):'View '+(index+1)+' / '+count
+  const detail=useMemo(()=>magnified?{...centre,aspect:size.width/Math.max(1,size.height),ridges}:undefined,[magnified,centre,size,ridges])
+  function resetTilt(){setPlaying(false);setPosition(.5);setInspect(false);setSelecting(false);setCentre({x:.5,y:.5})}
+  function choose(next:Point){
+    setAnchor({source,point:next})
+    setSelecting(false)
+    setCentre(next)
+  }
+  useEffect(()=>{setSelecting(false);setInspect(false)},[source,foil.enabled])
 
   useEffect(()=>{
     const observer=new ResizeObserver(([entry])=>{
@@ -78,21 +105,26 @@ export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,d
   },[])
 
   useEffect(()=>{
-    if(!playing||disabled)return
+    if(!playing||disabled||picking)return
     let id:number
-    const duration=Math.max(2800,count*105)
+    const duration=Math.max(foil.enabled?4800:2800,count*105)
     const startTime=performance.now()-Math.acos(1-2*position)*duration/Math.PI
+    let last=0
     function tick(now:number){
-      setPosition((1-Math.cos((now-startTime)*Math.PI/duration))/2)
+      if(!foil.enabled||now-last>=40){
+        last=now
+        setPosition((1-Math.cos((now-startTime)*Math.PI/duration))/2)
+      }
       id=requestAnimationFrame(tick)
     }
     id=requestAnimationFrame(tick)
     return ()=>cancelAnimationFrame(id)
-  },[playing,count,disabled])
+  },[playing,count,disabled,foil.enabled,picking])
 
   // Use the print crop and the discrete exported views, including alignment
   // edits. Only redraw when crossing into a different stripe.
   useEffect(()=>{
+    if(foil.enabled)return
     let cancelled=false
     setFailed(false)
     async function draw(){
@@ -117,54 +149,71 @@ export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,d
     }
     draw().catch(()=>{if(!cancelled){setFailed(true);setPlaying(false)}})
     return ()=>{cancelled=true}
-  },[frameAt,index,g,guides])
+  },[frameAt,index,g,guides,foil.enabled])
 
   function move(e:PointerEvent<HTMLDivElement>){
-    if(!canvas.current||disabled)return
+    if(!paper.current||disabled||picking)return
     const area=e.currentTarget.getBoundingClientRect()
+    if(magnified){
+      const clamp=(n:number)=>Math.max(0,Math.min(1,n))
+      setCentre({x:clamp((e.clientX-area.left)/area.width),y:clamp((e.clientY-area.top)/area.height)})
+      return
+    }
     // Measure the flat print so perspective and padding don't move the endpoints.
-    const paper=canvas.current.parentElement!
     const fraction=vertical
-      ? 0.5+(e.clientX-area.left-area.width/2)/paper.offsetWidth
-      : 0.5+(e.clientY-area.top-area.height/2)/paper.offsetHeight
+      ? 0.5+(e.clientX-area.left-area.width/2)/paper.current.offsetWidth
+      : 0.5+(e.clientY-area.top-area.height/2)/paper.current.offsetHeight
     setPlaying(false)
     setPosition(Math.max(0,Math.min(1,fraction)))
   }
   // The display tilt illustrates one viewing zone. The lens's actual
   // viewing angle is independent of the camera sweep used to render views.
-  const tilt=(.5-position)*64
+  const tilt=(.5-position)*(foil.enabled?foil.cone:64)
   return <div className={close?'lens-preview':'lens-preview lens-inline'}>
-      <div className="lens-stage" ref={stage} data-axis={profile.axis}
-        onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}}
+      <div className="lens-stage" ref={stage} data-axis={profile.axis} data-detail={magnified}
+        style={foil.enabled?{perspective:Math.max(1,width*foil.distance*10/paperWidth)}:undefined}
+        onPointerDown={e=>{if(!picking){e.currentTarget.setPointerCapture(e.pointerId);move(e)}}}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}>
         <div className="lens-shadow" style={{transform:'translateX('+(vertical?tilt*.35:0)+'%) scaleX('+(1-Math.abs(tilt)/160)+')'}}/>
-        <div className="lens-paper" style={{width,height:width/aspect,
-          transform:vertical?'rotateY('+tilt+'deg)':'rotateX('+(-tilt)+'deg)'}}>
+        <div className="lens-paper" ref={paper} style={magnified?{width:'100%',height:'100%'}:{width,height:width/aspect,
+          transform:picking?'none':vertical?'rotateY('+tilt+'deg)':'rotateX('+(-tilt)+'deg)'}}>
+          {foil.enabled?<FoilCanvas layout={foilLayout} profile={profile} count={count} frameAt={frameAt}
+            sheet={wholeSheet?sheet:undefined} position={position} detail={detail} point={point}
+            choose={picking?choose:undefined} onMatch={setMatched}/>:<>
           {wholeSheet&&sheet.map(test=>test.cell===layout.paperCell?null:
             <PlacedTest key={test.cell} test={test} layout={layout}
               index={visibleView(test.profile.axis===profile.axis?position:.5,test.frames.length,test.reverseStripes)}/>)}
           <canvas ref={canvas} aria-label={'Simulated print, view '+(index+1)} style={{
             ...(wholeSheet?{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%'}:{}),
             width:g.printW/paperWidth*100+'%',height:g.printH/paperHeight*100+'%'}}/>
-          {full&&!guides.inside&&guides.rails.map((r,i)=><span key={i} className="lens-rail" style={{
+          </>}
+          {!magnified&&!picking&&full&&!guides.inside&&guides.rails.map((r,i)=><span key={i} className="lens-rail" style={{
             left:(g.pageX+r.x)/paperWidth*100+'%',top:(g.pageY+r.y)/paperHeight*100+'%',
             width:r.w/paperWidth*100+'%',height:r.h/paperHeight*100+'%'}}/>)}
-          <div className="lens-gloss" style={{backgroundPosition:vertical?position*100+'% 50%':'50% '+position*100+'%'}}/>
+          {!foil.enabled&&<div className="lens-gloss" style={{backgroundPosition:vertical?position*100+'% 50%':'50% '+position*100+'%'}}/>}
         </div>
-        {failed&&<p role="alert">Could not load the preview.</p>}
-        {!close&&<span className="lens-readout">{(g.grid||!onReverse)&&scope+' · '}View {index+1} / {count}</span>}
+        {!foil.enabled&&failed&&<p role="alert">Could not load the preview.</p>}
+        {foil.enabled&&!picking&&<button className="foil-inspect" disabled={disabled} onPointerDown={e=>e.stopPropagation()}
+          onClick={()=>{setInspect(!magnified);setCentre(point??{x:.5,y:.5});setPlaying(false)}}>
+          {magnified?<><ZoomOut size={15}/>Back to paper</>:<><ZoomIn size={15}/>Inspect ridges</>}
+        </button>}
+        {picking?<span className="lens-readout">Select a feature on the image</span>:
+          !close&&<span className="lens-readout">{(g.grid||!onReverse)&&scope+' · '}{readout}</span>}
       </div>
       <div className="lens-controls">
-        {close&&<div className="lens-meta"><strong>{scope}</strong><span>View {index+1} of {count}</span></div>}
-        {g.grid&&sheet&&<Segments label="Paper tilt area" value={scopeMode} onChange={setScopeMode}
+        {close&&<div className="lens-meta"><strong>{scope}</strong><span>{foil.enabled?readout:'View '+(index+1)+' of '+count}</span></div>}
+        {g.grid&&sheet&&<Segments label="Paper tilt area" value={scopeMode} onChange={next=>{setScopeMode(next);setInspect(false)}}
           items={[['cell',scope],['sheet','Full sheet']]}/>}
-        {close&&<p>Drag {vertical?'left or right':'up or down'} to tilt the paper. Each step shows one printed view.</p>}
+        {magnified?<><p>Drag to inspect {g.grid?'cell '+layout.paperCell:'the print'}. Use the slider to tilt.</p>
+          <label className="foil-slider"><span>Ridges in view<b>{ridges}</b></span>
+            <input aria-label="Ridges in view" type="range" min={12} max={120} value={ridges} onChange={e=>setRidges(+e.target.value)}/>
+          </label></>:close&&!picking&&<p>Drag {vertical?'left or right':'up or down'} to tilt the paper.</p>}
         <div className="lens-player">
           <button className="btn" aria-label={playing?'Pause preview':'Play preview'} disabled={failed||disabled}
             onClick={()=>setPlaying(!playing)}>{playing?<Pause size={16}/>:<Play size={16}/>}</button>
           <div>
             <input type="range" aria-label="Paper tilt" min={0} max={1} step="any" value={position} disabled={disabled}
-              aria-valuetext={'View '+(index+1)+' of '+count}
+              aria-valuetext={readout}
               onChange={e=>{setPlaying(false);setPosition(+e.target.value)}}
               onKeyDown={e=>{
                 const steps:Record<string,number>={ArrowLeft:-1,ArrowRight:1,ArrowUp:vertical?1:-1,ArrowDown:vertical?-1:1}
@@ -179,7 +228,8 @@ export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,d
           </div>
           <button className="icon" aria-label="Face paper forward" title="Face paper forward" disabled={disabled} onClick={()=>{setPlaying(false);setPosition(.5)}}><RotateCcw size={16}/></button>
         </div>
-        {close&&<div className="mini-rule"/>}
+        <FoilControls axis={profile.axis} lpi={pitch(profile)} disabled={disabled} reset={resetTilt}
+          point={point} matched={matched} picking={picking} pick={()=>{setPlaying(false);setSelecting(!picking)}}/>
         {close&&<div className="lens-meta"><strong>Moving {travel}</strong>
           <b>{orderLabel(count,reversed)}</b></div>}
         <label className="lens-reverse"><Repeat2 size={17}/>Reverse print direction
@@ -190,7 +240,7 @@ export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,d
           'Applies to '+(g.grid?'cell '+layout.paperCell+' only':'this export')+'. Source views stay in their original order.'}</p>
         <p className="lens-advice">{vertical?'For natural depth, nearby objects should move left against the background as you move right.':'Horizontal ridges change views vertically. Use vertical ridges for left-to-right depth.'} Check alignment and ghosting on a printed proof.</p>
         <button className="primary" onClick={close}>Done</button></>:
-        <p>Drag the paper {vertical?'left or right':'up or down'} to tilt it. {!onReverse?'Add two or more views to preview your images.':g.grid?'Reversing affects only cell '+layout.paperCell+'.':'Reversing the views also changes the exported print.'}</p>}
+        <p>{!magnified&&'Drag the paper '+(vertical?'left or right':'up or down')+' to tilt it. '}{!onReverse?'Add two or more views to preview your images.':g.grid?'Reversing affects only cell '+layout.paperCell+'.':'Reversing the views also changes the exported print.'}</p>}
       </div>
     </div>
 }

@@ -33,6 +33,36 @@ dialog:has(.lens-preview) {width:860px;max-width:calc(100vw - 24px);max-height:9
 }
 .lens-stage p[role=alert] {position:absolute;background:var(--surface);padding:10px}
 .lens-readout {position:absolute;bottom:8px;right:10px;padding:4px 8px;border-radius:6px;color:#eeeef6;background:#13141bd9;font-size:11px;font-variant-numeric:tabular-nums}
+.foil-image {width:100%;height:100%}
+.foil-picker {cursor:crosshair;pointer-events:auto}
+.foil-focus {display:flex;gap:6px;flex-wrap:wrap}
+.foil-focus button:first-child {flex:1}
+.foil-focus button[aria-pressed=true] {background:var(--soft);color:var(--accent)}
+.foil-marker {
+  position:absolute;border:1px solid white;box-shadow:0 0 0 1px #14141a99,inset 0 0 0 1px #14141a99;
+  width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+}
+.lens-stage .lens-readout {pointer-events:none}
+.foil-inspect,.foil-loading {position:absolute;border-radius:7px;padding:7px 10px;font-size:12px;background:#13141be6;color:#eeeef6}
+.foil-inspect {top:10px;left:10px;gap:6px;border:1px solid #ffffff38}
+.foil-inspect:hover {background:#302d41}
+.lens-stage[data-detail=true] {cursor:crosshair}
+.foil-controls {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;padding:0;min-width:0;border:0}
+.foil-controls .lens-reverse {gap:7px;flex-wrap:wrap}
+.foil-controls .lens-reverse span {font-size:11px;color:var(--muted);font-weight:500}
+.foil-slider {display:grid;gap:5px;font-size:12px;color:var(--label)}
+.foil-slider span {display:flex;justify-content:space-between}
+.foil-slider b {font-weight:550;color:var(--accent);font-variant-numeric:tabular-nums}
+.foil-slider input {margin:0;width:100%;min-width:0}
+.foil-controls summary {color:var(--accent);font-weight:550;justify-content:flex-start;gap:6px}
+.foil-controls summary::before {content:'›';font-size:17px}
+.foil-controls details[open] summary::before {transform:rotate(90deg)}
+.foil-controls details>*+* {margin-top:10px}
+.foil-controls p {font-size:12px}
+.foil-controls .btn {padding:5px 10px;font-size:12px}
+@media(min-width:701px){
+  .lens-preview:not(.lens-inline) .lens-stage {position:sticky;top:10px}
+}
 .lens-inline {display:block}
 .lens-inline .lens-stage {height:clamp(320px,51dvh,590px);border-radius:0;border-inline:none;perspective:750px}
 .lens-inline .lens-controls {padding:14px 16px}

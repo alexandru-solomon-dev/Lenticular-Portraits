@@ -18,12 +18,22 @@ import linenPhoto from '../output/depth-sets/linen/portrait.avif?inline'
 import linenMap from '../output/depth-sets/linen/depth.png?inline'
 import linenZip from '../output/linen.zip?url'
 import linenGif from '../output/linen.gif?url'
+import noirPhoto from '../output/depth-sets/noir/portrait.avif?inline'
+import noirMap from '../output/depth-sets/noir/depth.png?inline'
+import noirZip from '../output/noir.zip?url'
+import noirGif from '../output/noir.gif?url'
+import smilePhoto from '../output/depth-sets/smile/portrait.jpg?inline'
+import smileMap from '../output/depth-sets/smile/depth.png?inline'
+import smileZip from '../output/smile.zip?url'
+import smileGif from '../output/smile.gif?url'
 
 export const depthSamples = [
   {name:'Saffron',photo:saffronPhoto,map:saffronMap,zip:saffronZip,gif:saffronGif},
   {name:'Jade',photo:jadePhoto,map:jadeMap,zip:jadeZip,gif:jadeGif},
   {name:'Ember',photo:emberPhoto,map:emberMap,zip:emberZip,gif:emberGif},
   {name:'Iris',photo:irisPhoto,map:irisMap,zip:irisZip,gif:irisGif},
-  {name:'Linen',photo:linenPhoto,map:linenMap,zip:linenZip,gif:linenGif}
+  {name:'Linen',photo:linenPhoto,map:linenMap,zip:linenZip,gif:linenGif},
+  {name:'Noir',photo:noirPhoto,map:noirMap,zip:noirZip,gif:noirGif},
+  {name:'Smile',photo:smilePhoto,map:smileMap,zip:smileZip,gif:smileGif}
 ]
 export type DepthSample = typeof depthSamples[number]

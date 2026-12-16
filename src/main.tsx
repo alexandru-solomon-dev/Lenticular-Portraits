@@ -9,6 +9,7 @@ import { Modal, NumberField, Segments } from './ui'
 import { VisualGuide } from './guide/VisualGuide'
 import { Interlacer } from './Interlacer'
 import { PrintPreview, type PreviewProps } from './PrintPreview'
+import { FoilProvider } from './FoilPreview'
 import { decodeImage } from './layerOutput'
 import { testSets } from './testSets'
 import './style.css'
@@ -213,5 +214,5 @@ function App(){
     <div className="modal-actions"><button className="btn" disabled={winner===null} onClick={()=>{if(winner===null)return;setCenter(winner);if(!edgeWinner)setFine(true);open('')}}><Focus size={15}/>{edgeWinner?'Re-centre sweep':'Refine sweep'}</button><button className="primary" disabled={winner===null} onClick={()=>{if(winner===null)return;mod({measured:winner});open('');say('Working pitch saved to '+p.name+'.')}}><Check size={15}/>Save pitch</button></div>
     </Modal>}</>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(<FoilProvider><App/></FoilProvider>)
 
