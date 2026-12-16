@@ -33,7 +33,7 @@
 .depth-stats span {display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
 .depth-stats b {font-weight:550;color:var(--label);font-variant-numeric:tabular-nums}
 .depth-proof {display:block;width:100%;image-rendering:pixelated}
-@media(min-width:971px) and (max-width:1190px){
+@media(min-width:971px) and (max-width:1320px){
   .top-inner {height:auto;flex-wrap:wrap;gap:10px;padding-block:12px}
   .top-inner nav {order:3;width:100%}
   .top-inner nav button {flex:1}
@@ -44,7 +44,7 @@
 }
 @media(max-width:510px){
   .top-inner nav button {flex-direction:column;gap:4px}
-  .top-inner nav {grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
+  .top-inner nav {grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
   .top-inner nav button {font-size:11px;justify-content:flex-start;overflow-wrap:anywhere}
 }
 @media(max-width:590px){

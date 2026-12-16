@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, PanelsTopLeft, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Film, Focus, Grid2X2, Layers3, PanelsTopLeft, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
 import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type PrintFrame, type Profile } from './model'
 import { PrintFields, VerticalResolution } from './PrintSetup'
 import { calibration, paintSheet } from './calibration'
@@ -15,6 +15,7 @@ import { testSets } from './testSets'
 import './style.css'
 import { LayerEditor } from './LayerEditor'
 import { DepthMap } from './DepthMap'
+import { VideoEditor } from './VideoEditor'
 
 const key='lenticular-studio.profiles.v1'
 const demo=testSets['10-camellia']
@@ -36,7 +37,7 @@ function App(){
   const [profiles,setProfiles]=useState(boot.profiles),[active,setActive]=useState(boot.active)
   const p=profiles.find(f=>f.id===active)??profiles[0]
   const [route,setRoute]=useState(()=>window.location.hash.slice(1))
-  const tab=route.startsWith('guide/')?'guide':route==='interlacer'?'art':route==='layers'?'layers':route==='depth'?'depth':'cal'
+  const tab=route.startsWith('guide/')?'guide':route==='interlacer'?'art':route==='layers'||route==='depth'||route==='video'?route:'cal'
   const guideId=route.slice('guide/'.length)
   useEffect(()=>{
     const navigate=()=>{
@@ -104,12 +105,12 @@ function App(){
       setMx('');setMy('');setRx('');setRy('')
     }
   }
-  function setTool(t:'cal'|'art'|'guide'|'layers'|'depth'){
-    window.location.hash = t==='cal'?'calibration':t==='art'?'interlacer':t==='layers'||t==='depth'?t:'guide/calibration-patterns'
+  function setTool(t:'cal'|'art'|'guide'|'layers'|'depth'|'video'){
+    window.location.hash = t==='cal'?'calibration':t==='art'?'interlacer':t==='guide'?'guide/calibration-patterns':t
     setZoom(1)
   }
   const [jobId,setJobId]=useState(0)
-  function sendLayers(next:Frame[],reverseStripes:boolean){
+  function sendViews(next:Frame[],reverseStripes:boolean){
     setStandaloneFrames(next)
     setSettings(old=>({...old,mode:'full',reverseStripes}))
     setJobId(id=>id+1)
@@ -156,12 +157,14 @@ function App(){
     <nav aria-label="Workspace"><button disabled={busy} aria-current={tab==='cal'?'page':undefined} className={tab==='cal'?'chosen':''} onClick={()=>setTool('cal')}><Ruler/>Calibration</button><button disabled={busy} aria-current={tab==='art'?'page':undefined} className={tab==='art'?'chosen':''} onClick={()=>setTool('art')}><Layers3/>Interlacer</button>
       <button disabled={busy} aria-current={tab==='layers'?'page':undefined} className={tab==='layers'?'chosen':''} onClick={()=>setTool('layers')}><PanelsTopLeft/>3D Layer Editor</button>
       <button disabled={busy} aria-current={tab==='depth'?'page':undefined} className={tab==='depth'?'chosen':''} onClick={()=>setTool('depth')}><Focus/>Depth Map</button>
+      <button disabled={busy} aria-current={tab==='video'?'page':undefined} className={tab==='video'?'chosen':''} onClick={()=>setTool('video')}><Film/>Video</button>
       <button disabled={busy} aria-current={tab==='guide'?'page':undefined} className={tab==='guide'?'chosen':''} onClick={()=>setTool('guide')}><BookOpen/>Visual guide</button></nav>
     <button className="profile-btn" onClick={()=>{setDraft(p.name);open('profile')}}><span className="profile-icon"><SlidersHorizontal size={15}/></span>{p.name}<ChevronDown size={14}/></button></div></header>
     <main>
-    <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} profile={p} settings={settings} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendLayers} error={say}/></div>
+    <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} profile={p} settings={settings} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendViews} error={say}/></div>
+    <div hidden={tab!=='video'}><VideoEditor active={tab==='video'} profile={p} settings={settings} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendViews} error={say}/></div>
     <div hidden={tab!=='depth'}><DepthMap active={tab==='depth'} profile={p} message={say}/></div>
-    {tab==='layers'||tab==='depth'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews} preview={previewButton}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
+    {tab==='layers'||tab==='depth'||tab==='video'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews} preview={previewButton}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
     <div className="layer-actions">
       {previewButton}
       <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button>
