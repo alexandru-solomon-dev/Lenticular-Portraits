@@ -7,13 +7,13 @@ import { archive, encodeViews, paint, texture } from './layerOutput'
 import { artworkPdf, geometry, alignmentGuides, interlaceBands, type ArtSettings } from './pdf'
 import { interlacedPng } from './interlacePng'
 import { Modal, NumberField, Segments } from './ui'
-import { PrintPreview } from './PrintPreview'
+import { LensViewer, PrintPreview } from './PrintPreview'
 import { depthSamples, type DepthSample } from './depthSamples'
 import './depth.css'
 
 type Input={name:string;url:string;image:Texture}
 type Pair={photo:Input;map:Input}
-type Preview='orbit'|'photo'|'map'
+type Preview='paper'|'orbit'|'photo'|'map'
 type Output='png'|'pdf'|'zip'|'proof'
 const fullPage:ArtSettings={mode:'full',width:210,height:297,stripAt:50,guides:'off',gridX:1,gridY:1,paperCell:1}
 
@@ -57,7 +57,8 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
   const [config,configure]=useState(saffron)
   const [print,setPrint]=useState<Profile>({...initial,ppi:600})
   const [layout,setLayout]=useState(fullPage)
-  const [mode,setMode]=useState<Preview>('orbit')
+  const [mode,setMode]=useState<Preview>('paper')
+  const [expanded,setExpanded]=useState(false)
   const [pos,position]=useState(.5),[playing,play]=useState(false)
   const [task,setTask]=useState(''),[proof,setProof]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
@@ -96,7 +97,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     const url=URL.createObjectURL(file)
     inputURLs.current.add(url)
     setTask('Opening image…')
-    show('orbit')
+    show('paper')
     try{
       const next=await read(url,file.name)
       release(pair[key].url)
@@ -133,14 +134,24 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     }else paint(target,mode==='photo'?photo:depthView(photo,field,config,angle))
   },[active,small,mode,config,angle])
 
-  function previewFrame(i:number) {
-    const {photo,field}=small!
-    const image=document.createElement('canvas')
-    image.width=photo.width
-    image.height=photo.height
-    paint(image,depthView(photo,field,config,viewAngle(i,count,sweep)))
-    return {image,x:0,y:0,zoom:1}
-  }
+  const previewFrame=useMemo(()=>{
+    // Generate each small view once per image pair and set of depth controls.
+    const cache=new Map<number,PrintFrame>()
+    return (i:number)=>{
+      const cached=cache.get(i)
+      if(cached)return cached
+      const {photo,field}=small!
+      const image=document.createElement('canvas')
+      image.width=photo.width
+      image.height=photo.height
+      paint(image,depthView(photo,field,config,viewAngle(i,count,sweep)))
+      const frame={image,x:0,y:0,zoom:1}
+      cache.set(i,frame)
+      return frame
+    }
+  },[small,config,count,sweep])
+  const paperPreview={count,frameAt:previewFrame,profile:print,layout,
+    onReverse:(reverseStripes:boolean)=>setLayout({...layout,reverseStripes})}
 
   async function generate(kind:Output){
     if(!pair||busy||(!valid&&kind!=='zip'))return
@@ -185,8 +196,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
   return <div className="layer-editor depth-workspace">
     <div className="title-row"><div><h1>Depth Map</h1><p>Turn one photograph and its grayscale depth map into an interlaced print.</p></div>
       <div className="layer-actions">
-        <PrintPreview count={count} frameAt={previewFrame} profile={print} layout={layout}
-          disabled={!small||busy} onOpen={()=>play(false)} onReverse={reverseStripes=>setLayout({...layout,reverseStripes})}/>
+        <PrintPreview {...paperPreview} disabled={!small||busy} onOpenChange={open=>{play(false);setExpanded(open)}}/>
         <button className="btn" disabled={!pair||busy} onClick={()=>void generate('zip')}><Download size={15}/>Set ZIP</button>
         <button className="btn" disabled={!valid} onClick={()=>void generate('pdf')}><FileText size={16}/>A4 PDF</button>
         <button className="primary export" disabled={!valid} onClick={()=>void generate('png')}><FileImage size={17}/>Export interlaced PNG</button>
@@ -228,12 +238,13 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
               <input aria-label="Print plane" type="range" min={0} max={255} value={focus} onChange={e=>patch({focus:+e.target.value})}/></label>
             <label className="depth-toggle"><input type="checkbox" checked={invert} onChange={e=>patch({invert:e.target.checked})}/>Invert depth</label>
             <p className="hint">{invert?'Dark':'Bright'} areas in the input map appear closer. The print plane stays still as you tilt.</p>
-            <button className="btn" onClick={()=>{configure(saffron);show('orbit');position(.5)}}><RotateCcw size={14}/>Reset depth controls</button>
+            <button className="btn" onClick={()=>{configure(saffron);show('paper');position(.5)}}><RotateCcw size={14}/>Reset depth controls</button>
           </div>
         </section>
       </div>
-      <section className="card layer-stage"><div className="card-head"><h2>Preview</h2><span className="tag" role="status">{task||(mode==='orbit'?angle.toFixed(2)+'°':mode==='map'?'Grayscale':'Original')}</span></div>
-        <Segments<Preview> label="Depth preview" value={mode} onChange={show} items={[[ 'photo','Source' ],['map','Depth'],['orbit','Motion']]}/>
+      <section className="card layer-stage"><div className="card-head"><h2>Preview</h2><span className="tag" role="status">{task||(mode==='paper'?'A4 · '+print.axis+' ridges':mode==='orbit'?angle.toFixed(2)+'°':mode==='map'?'Grayscale':'Original')}</span></div>
+        <Segments<Preview> label="Depth preview" value={mode} onChange={show} items={[[ 'photo','Source' ],['map','Depth'],['orbit','Motion'],['paper','Paper tilt']]}/>
+        {mode==='paper'?small&&active&&<LensViewer {...paperPreview} disabled={busy||expanded||!!proof}/>:<>
         <div className="layer-viewport grid-bg">
           <canvas ref={canvas} aria-label="Depth map preview" className={mode==='orbit'?'':'focus-picker'} onClick={e=>{
             if(!small||busy||mode==='orbit')return
@@ -250,6 +261,7 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
           </div>
           <div className="view-steps">{Array.from({length:count},(_,i)=><button key={i} aria-label={'Depth view '+(i+1)} aria-pressed={Math.abs(pos-i/(count-1))<.0001} onClick={()=>{play(false);position(i/(count-1))}}>{i+1}</button>)}</div>
         </>:<p className="depth-advice hint"><Focus size={17}/> Click the image to set the print plane at that point.</p>}
+        </>}
       </section>
       <section className="card layer-settings"><div className="card-head"><Printer/><h2>Interlaced output</h2></div>
         <div className="card-body">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Eye, Pause, Play, Repeat2 } from 'lucide-react'
+import { Eye, Pause, Play, Repeat2, RotateCcw } from 'lucide-react'
 import { visibleView, type PrintFrame, type Profile } from './model'
 import { alignmentGuides, artworkRect, geometry, type ArtSettings } from './pdf'
 import { Modal } from './ui'
@@ -12,7 +12,7 @@ interface PreviewProps {
   layout:ArtSettings
   onReverse?:(reverse:boolean)=>void
   disabled?:boolean
-  onOpen?:()=>void
+  onOpenChange?:(open:boolean)=>void
 }
 
 function orderLabel(count:number,reversed=false) {
@@ -22,48 +22,66 @@ function orderLabel(count:number,reversed=false) {
 export function PrintPreview(props:PreviewProps) {
   const [open,setOpen]=useState(false)
   const {count,layout,onReverse}=props
+  function toggle(next:boolean){setOpen(next);props.onOpenChange?.(next)}
   return <>
-    <button className="btn lens-trigger" disabled={props.disabled||count<2} onClick={()=>{props.onOpen?.();setOpen(true)}}>
+    <button className="btn lens-trigger" disabled={props.disabled||count<2} onClick={()=>toggle(true)}>
       <Eye size={16}/>{onReverse?'3D print preview':'Try 3D demo'}
       {onReverse&&count>=2&&<span>{orderLabel(count,layout.reverseStripes)}</span>}
     </button>
-    {open&&<LensViewer {...props} close={()=>setOpen(false)}/>}
+    {open&&<Modal title="3D print preview" close={()=>toggle(false)}>
+      <LensViewer {...props} close={()=>toggle(false)}/>
+    </Modal>}
   </>
 }
 
-function LensViewer({count,frameAt,profile,layout,onReverse,close}:PreviewProps & {close:()=>void}) {
-  const [position,setPosition]=useState(.5)
-  const [playing,setPlaying]=useState(false)
+export function LensViewer({count,frameAt,profile,layout,onReverse,close,disabled}:PreviewProps & {close?:()=>void}) {
+  const [position,setPosition]=useState(.18)
+  const [playing,setPlaying]=useState(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [demoReverse,setDemoReverse]=useState(false)
   const [failed,setFailed]=useState(false)
   const canvas=useRef<HTMLCanvasElement>(null)
+  const stage=useRef<HTMLDivElement>(null)
+  const [size,setSize]=useState({width:320,height:400})
   const vertical=profile.axis==='vertical'
   const reversed=onReverse?!!layout.reverseStripes:demoReverse
   const index=visibleView(position,count,reversed)
   const g=useMemo(()=>geometry(layout,profile,count),[layout,profile,count])
   const guides=useMemo(()=>alignmentGuides(g,profile,layout.guides),[g,profile,layout.guides])
   const scope=!onReverse?'Camellia demo':g.grid?'Cell '+layout.paperCell:layout.mode==='strip'?'Proof strip':'Artwork'
-  const [start,end]=vertical?['Left','Right']:['Above','Below']
+  const [start,end]=vertical?['Left edge closer','Right edge closer']:['Top edge closer','Bottom edge closer']
   const travel=vertical?'left to right':'top to bottom'
+  const full=layout.mode==='full'
+  const paperWidth=full?210:g.printW,paperHeight=full?297:g.printH
+  const aspect=paperWidth/paperHeight
+  const width=Math.min(size.width*.84,size.height*.8*aspect)
 
   useEffect(()=>{
-    if(!playing)return
+    const observer=new ResizeObserver(([entry])=>{
+      const {width,height}=entry.contentRect
+      setSize({width,height})
+    })
+    observer.observe(stage.current!)
+    return ()=>observer.disconnect()
+  },[])
+
+  useEffect(()=>{
+    if(!playing||disabled)return
     let id:number
-    const duration=Math.max(2100,count*100)
-    const startTime=performance.now()-position*duration
+    const duration=Math.max(2800,count*105)
+    const startTime=performance.now()-Math.acos(1-2*position)*duration/Math.PI
     function tick(now:number){
-      const phase=((now-startTime)/duration)%2
-      setPosition(1-Math.abs(1-phase))
+      setPosition((1-Math.cos((now-startTime)*Math.PI/duration))/2)
       id=requestAnimationFrame(tick)
     }
     id=requestAnimationFrame(tick)
     return ()=>cancelAnimationFrame(id)
-  },[playing,count])
+  },[playing,count,disabled])
 
   // Use the print crop and the discrete exported views, including alignment
   // edits. Only redraw when crossing into a different stripe.
   useEffect(()=>{
     let cancelled=false
+    setFailed(false)
     async function draw(){
       const frame=await frameAt(index)
       const target=canvas.current
@@ -89,33 +107,44 @@ function LensViewer({count,frameAt,profile,layout,onReverse,close}:PreviewProps 
   },[frameAt,index,g,guides])
 
   function move(e:PointerEvent<HTMLDivElement>){
-    if(!canvas.current)return
+    if(!canvas.current||disabled)return
     const area=e.currentTarget.getBoundingClientRect()
     // Measure the flat print so perspective and padding don't move the endpoints.
+    const paper=canvas.current.parentElement!
     const fraction=vertical
-      ? 0.5+(e.clientX-area.left-area.width/2)/canvas.current.offsetWidth
-      : 0.5+(e.clientY-area.top-area.height/2)/canvas.current.offsetHeight
+      ? 0.5+(e.clientX-area.left-area.width/2)/paper.offsetWidth
+      : 0.5+(e.clientY-area.top-area.height/2)/paper.offsetHeight
     setPlaying(false)
     setPosition(Math.max(0,Math.min(1,fraction)))
   }
-  const tilt=(.5-position)*24
-  return <Modal title="3D print preview" close={close}>
-    <div className="lens-preview">
-      <div className="lens-stage grid-bg" data-axis={profile.axis}
+  // The display tilt illustrates one viewing zone. The lens's actual
+  // viewing angle is independent of the camera sweep used to render views.
+  const tilt=(.5-position)*64
+  return <div className={close?'lens-preview':'lens-preview lens-inline'}>
+      <div className="lens-stage" ref={stage} data-axis={profile.axis}
         onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}>
-        {failed?<p role="alert">Could not load the preview.</p>:
-          <canvas ref={canvas} aria-label={'Simulated print, view '+(index+1)}
-            style={{transform:vertical?'rotateY('+tilt+'deg)':'rotateX('+(-tilt)+'deg)'}}/>}
+        <div className="lens-shadow" style={{transform:'translateX('+(vertical?tilt*.35:0)+'%) scaleX('+(1-Math.abs(tilt)/160)+')'}}/>
+        <div className="lens-paper" style={{width,height:width/aspect,
+          transform:vertical?'rotateY('+tilt+'deg)':'rotateX('+(-tilt)+'deg)'}}>
+          <canvas ref={canvas} aria-label={'Simulated print, view '+(index+1)} style={{
+            width:g.printW/paperWidth*100+'%',height:g.printH/paperHeight*100+'%'}}/>
+          {full&&!guides.inside&&guides.rails.map((r,i)=><span key={i} className="lens-rail" style={{
+            left:(g.pageX+r.x)/paperWidth*100+'%',top:(g.pageY+r.y)/paperHeight*100+'%',
+            width:r.w/paperWidth*100+'%',height:r.h/paperHeight*100+'%'}}/>)}
+          <div className="lens-gloss" style={{backgroundPosition:vertical?position*100+'% 50%':'50% '+position*100+'%'}}/>
+        </div>
+        {failed&&<p role="alert">Could not load the preview.</p>}
+        {!close&&<span className="lens-readout">View {index+1} / {count}</span>}
       </div>
       <div className="lens-controls">
-        <div className="lens-meta"><strong>{scope}</strong><span>View {index+1} of {count}</span></div>
-        <p>Drag {vertical?'left or right':'up or down'} across the print to move your viewpoint.</p>
+        {close&&<div className="lens-meta"><strong>{scope}</strong><span>View {index+1} of {count}</span></div>}
+        {close&&<p>Drag {vertical?'left or right':'up or down'} to tilt the paper. Each step shows one printed view.</p>}
         <div className="lens-player">
           <button className="btn" aria-label={playing?'Pause preview':'Play preview'} disabled={failed}
             onClick={()=>setPlaying(!playing)}>{playing?<Pause size={16}/>:<Play size={16}/>}</button>
           <div>
-            <input type="range" aria-label="Viewer position" min={0} max={1} step="any" value={position}
+            <input type="range" aria-label="Paper tilt" min={0} max={1} step="any" value={position}
               aria-valuetext={'View '+(index+1)+' of '+count}
               onChange={e=>{setPlaying(false);setPosition(+e.target.value)}}
               onKeyDown={e=>{
@@ -129,18 +158,20 @@ function LensViewer({count,frameAt,profile,layout,onReverse,close}:PreviewProps 
               }}/>
             <div className="lens-ticks"><span>{start}</span><span>{end}</span></div>
           </div>
+          <button className="icon" aria-label="Face paper forward" title="Face paper forward" onClick={()=>{setPlaying(false);setPosition(.5)}}><RotateCcw size={16}/></button>
         </div>
-        <div className="mini-rule"/>
-        <div className="lens-meta"><strong>Moving {travel}</strong>
-          <b>{orderLabel(count,reversed)}</b></div>
+        {close&&<div className="mini-rule"/>}
+        {close&&<div className="lens-meta"><strong>Moving {travel}</strong>
+          <b>{orderLabel(count,reversed)}</b></div>}
         <label className="lens-reverse"><Repeat2 size={17}/>Reverse print direction
+          {!close&&<span>{orderLabel(count,reversed)}</span>}
           <input type="checkbox" checked={reversed} onChange={e=>(onReverse??setDemoReverse)(e.target.checked)}/>
         </label>
-        <p>{!onReverse?'Demo only. Load your views to set the export direction.':
+        {close?<><p>{!onReverse?'Demo only. Load your views to set the export direction.':
           'Applies to '+(g.grid?'cell '+layout.paperCell+' only':'this export')+'. Source views stay in their original order.'}</p>
         <p className="lens-advice">{vertical?'For natural depth, nearby objects should move left against the background as you move right.':'Horizontal ridges change views vertically. Use vertical ridges for left-to-right depth.'} Check alignment and ghosting on a printed proof.</p>
-        <button className="primary" onClick={close}>Done</button>
+        <button className="primary" onClick={close}>Done</button></>:
+        <p>Drag the paper {vertical?'left or right':'up or down'} to tilt it. Reversing the views also changes the exported print.</p>}
       </div>
     </div>
-  </Modal>
 }
