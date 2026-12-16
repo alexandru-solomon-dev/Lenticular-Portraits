@@ -3,7 +3,7 @@ import { Aperture, Download, FileImage, FileText, Focus, Images, Pause, Play, Pr
 import { initial, pitch, fmt, saveFile, type PrintFrame, type Profile } from './model'
 import { depthField, depthView, saffron, type DepthSettings } from './depth'
 import { viewAngle, type Texture } from './layerScene'
-import { archive, encodeViews, paint, texture } from './layerOutput'
+import { archive, cachedPreview, encodeViews, paint, texture } from './layerOutput'
 import { artworkPdf, geometry, alignmentGuides, interlaceBands, type ArtSettings } from './pdf'
 import { interlacedPng } from './interlacePng'
 import { Modal, NumberField, Segments } from './ui'
@@ -134,22 +134,9 @@ export function DepthMap({active,profile,message}:{active:boolean;profile:Profil
     }else paint(target,mode==='photo'?photo:depthView(photo,field,config,angle))
   },[active,small,mode,config,angle])
 
-  const previewFrame=useMemo(()=>{
-    // Generate each small view once per image pair and set of depth controls.
-    const cache=new Map<number,PrintFrame>()
-    return (i:number)=>{
-      const cached=cache.get(i)
-      if(cached)return cached
-      const {photo,field}=small!
-      const image=document.createElement('canvas')
-      image.width=photo.width
-      image.height=photo.height
-      paint(image,depthView(photo,field,config,viewAngle(i,count,sweep)))
-      const frame={image,x:0,y:0,zoom:1}
-      cache.set(i,frame)
-      return frame
-    }
-  },[small,config,count,sweep])
+  const previewFrame=useMemo(()=>cachedPreview(i=>
+    depthView(small!.photo,small!.field,config,viewAngle(i,count,sweep))
+  ),[small,config,count,sweep])
   const paperPreview={count,frameAt:previewFrame,profile:print,layout,
     onReverse:(reverseStripes:boolean)=>setLayout({...layout,reverseStripes})}
 

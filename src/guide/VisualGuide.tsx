@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert } from 'lucide-react'
 import { Diagram } from './Diagram'
 import { FullPage } from './FullPage'
@@ -7,7 +7,7 @@ import { PitchPatterns, patternPage } from './PitchPatterns'
 import { examples, groups } from './examples'
 import './guide.css'
 
-export function VisualGuide({id,...setup}:{id:string} & ReadingSetup) {
+export function VisualGuide({id,preview,...setup}:{id:string;preview:ReactNode} & ReadingSetup) {
   const reading=id===readingPage
   const patterns=id===patternPage
   const lesson=examples.find(item=>item.id===id) ?? examples[0]
@@ -19,7 +19,7 @@ export function VisualGuide({id,...setup}:{id:string} & ReadingSetup) {
   const sequence=lesson.id==='view-order'
   const current=examples.indexOf(lesson)
   return <>
-    <div className="title-row"><div><h1>Visual guide</h1><p>Match what you see on paper to an example, then try the check below it.</p></div></div>
+    <div className="title-row"><div><h1>Visual guide</h1><p>Match what you see on paper to an example, then try the check below it.</p></div>{preview}</div>
     <div className="lesson-layout">
       <aside className="card lesson-index" aria-label="Visual guide topics">
         <section><h2>Calibration sheet</h2><a href={'#guide/'+patternPage} aria-current={patterns?'page':undefined}>Pitch-test patterns</a><a href={'#guide/'+readingPage} aria-current={reading?'page':undefined}>Find the working LPI</a></section>

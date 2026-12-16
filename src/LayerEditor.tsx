@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, Camera, ChevronRight, Download, Eye, EyeOff, FlipHorizontal, ImagePlus, Layers3, Pause, Play, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { makeId, saveFile, type Frame } from './model'
-import { Modal, NumberField } from './ui'
+import { makeId, saveFile, type Frame, type Profile } from './model'
+import type { ArtSettings } from './pdf'
+import { LensViewer, PrintPreview } from './PrintPreview'
+import { Modal, NumberField, Segments } from './ui'
 import { camellia, defaultSweep, layer, renderView, viewAngle, type Layer } from './layerScene'
-import { animation, archive, jobFrames, paint, renderSet, texture } from './layerOutput'
+import { animation, archive, cachedPreview, jobFrames, paint, renderSet, texture } from './layerOutput'
 import './layers.css'
 
 const assets=import.meta.glob<string>('./garden/*.{webp,png}',{eager:true,query:'?inline',import:'default'})
@@ -25,22 +27,33 @@ interface Props {
   active:boolean
   blocked:boolean
   hasJob:boolean
-  send:(frames:Frame[])=>void
+  profile:Profile
+  settings:ArtSettings
+  send:(frames:Frame[],reverseStripes:boolean)=>void
   error:(message:string)=>void
 }
 
-export function LayerEditor({active,blocked,hasJob,send,error}:Props){
+export function LayerEditor({active,blocked,hasJob,profile,settings,send,error}:Props){
   const [layers,setLayers]=useState<Layer[]>([])
   const [id,select]=useState('woman')
   const [sweep,setSweep]=useState(defaultSweep),[count,setCount]=useState(10)
   const [position,setPosition]=useState(.5),[playing,play]=useState(false)
+  const [mode,setMode]=useState<'paper'|'orbit'>('paper')
+  const [expanded,setExpanded]=useState(false)
+  const [reverseStripes,setReverse]=useState(false)
   const [task,setTask]=useState(''),[dialog,ask]=useState<''|'sample'|'clear'|'send'>('')
   const canvas=useRef<HTMLCanvasElement>(null),images=useRef<HTMLInputElement>(null),depthFile=useRef<HTMLInputElement>(null)
   const initialized=useRef(false)
   const index=layers.findIndex(l=>l.id===id),item=layers[index]
   const busy=!!task||blocked
-  const ready=layers.some(l=>l.visible)&&!busy
+  const visible=layers.some(l=>l.visible)
+  const ready=visible&&!busy
   const angle=(position-.5)*sweep
+  const previewFrame=useMemo(()=>cachedPreview(i=>
+    renderView(layers,viewAngle(i,count,sweep),480)
+  ),[layers,sweep,count])
+  const layout=useMemo<ArtSettings>(()=>({...settings,mode:'full',reverseStripes}),[settings,reverseStripes])
+  const paperPreview={count,frameAt:previewFrame,profile,layout,onReverse:setReverse}
 
   async function loadSample(){
     play(false)
@@ -56,7 +69,7 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
   }
   useEffect(()=>{
     if(active&&!initialized.current){initialized.current=true;void loadSample()}
-    if(!active)play(false)
+    if(!active){play(false);setExpanded(false)}
   },[active])
   useEffect(()=>{
     if(!playing||!active)return
@@ -69,9 +82,8 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
     const output=canvas.current
     const w=playing?320:480
     if(output.width!==w){output.width=w;output.height=w*1.5}
-    if(layers.some(l=>l.visible))paint(output,renderView(layers,angle,w))
-    else output.getContext('2d')!.clearRect(0,0,w,w*1.5)
-  },[angle,layers,playing,active])
+    paint(output,renderView(layers,angle,w))
+  },[angle,layers,playing,active,mode])
 
   function update(patch:Partial<Layer>,key=id){
     setLayers(old=>old.map(l=>l.id===key?{...l,...patch}:l))
@@ -122,7 +134,7 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
       else{
         const files=await renderSet(layers,sweep,count,progress)
         if(kind==='zip')saveFile(await archive(files),'layered-portrait-'+count+'-views.zip')
-        else send(await jobFrames(files))
+        else send(await jobFrames(files),reverseStripes)
       }
     }catch{error('Could not render the scene. Try fewer views or smaller source images.')}
     finally{setTask('')}
@@ -136,6 +148,7 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
   return <div className="layer-editor">
     <div className="title-row"><div><h1>3D Layer Editor</h1><p>Arrange your layers and preview the camera sweep before interlacing.</p></div>
       <div className="layer-actions">
+        {active&&<PrintPreview {...paperPreview} disabled={!ready} onOpenChange={open=>{play(false);setExpanded(open)}}/>}
         <button className="btn" disabled={!ready} onClick={()=>void output('gif')}><Download size={15}/>GIF</button>
         <button className="btn" disabled={!ready} onClick={()=>void output('zip')}><Download size={15}/>Views ZIP</button>
         <button className="primary export" disabled={!ready} onClick={()=>hasJob?ask('send'):void output('send')}>Send to Interlacer<ArrowRight size={16}/></button>
@@ -168,10 +181,12 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
         </section>
       </div>
       <section className="card layer-stage">
-        <div className="card-head"><h2>Orbit preview</h2><span className="tag" role="status">{task||angle.toFixed(2)+'°'}</span></div>
+        <div className="card-head"><h2>Preview</h2><span className="tag" role="status">{task||(mode==='paper'?'A4 · '+profile.axis+' ridges':angle.toFixed(2)+'°')}</span></div>
+        <Segments label="Layer preview" value={mode} onChange={next=>{play(false);setMode(next)}} items={[['orbit','Orbit'],['paper','Paper tilt']]}/>
+        {!visible?<div className="layer-viewport grid-bg layer-empty"><p>{task||'Show a layer or add an image to start.'}</p></div>:
+        mode==='paper'?active&&<LensViewer {...paperPreview} disabled={busy||expanded}/>:<>
         <div className="layer-viewport grid-bg">
           <canvas ref={canvas} width="480" height="720" aria-label="Layered camera view"/>
-          {!layers.some(l=>l.visible)&&<p>{task||'Show a layer or add an image to start.'}</p>}
         </div>
         <div className="layer-player">
           <button className="btn" disabled={!ready} aria-label={playing?'Pause orbit':'Play orbit'} onClick={()=>play(!playing)}>{playing?<Pause/>:<Play/>}</button>
@@ -179,6 +194,7 @@ export function LayerEditor({active,blocked,hasJob,send,error}:Props){
           <button className="icon" aria-label="Center camera" onClick={()=>{play(false);setPosition(.5)}}><RotateCcw/></button>
         </div>
         <div className="view-steps">{Array.from({length:count},(_,i)=><button key={i} title={viewAngle(i,count,sweep).toFixed(2)+'°'} aria-label={'Preview view '+(i+1)} aria-pressed={Math.abs(position-i/(count-1))<.0001} onClick={()=>{play(false);setPosition(i/(count-1))}}>{i+1}</button>)}</div>
+        </>}
       </section>
       <section className="card layer-settings"><div className="card-head"><SlidersHorizontal/><h2>Layer settings</h2></div>
         {item?<div className="card-body">

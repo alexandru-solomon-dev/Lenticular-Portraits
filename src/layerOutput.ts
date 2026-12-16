@@ -1,7 +1,7 @@
 import { zipSync } from 'fflate'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import { renderView, viewAngle, type Layer, type Texture } from './layerScene'
-import { makeId, type Frame } from './model'
+import { makeId, type Frame, type PrintFrame } from './model'
 
 export async function decodeImage(url:string) {
   const img=new Image()
@@ -32,6 +32,23 @@ export function paint(canvas:HTMLCanvasElement,picture:Texture){
   const image=ctx.createImageData(picture.width,picture.height)
   image.data.set(picture.data)
   ctx.putImageData(image,0,0)
+}
+
+// Inline and expanded previews share the same small renders for one scene.
+export function cachedPreview(render:(index:number)=>Texture){
+  const cache=new Map<number,PrintFrame>()
+  return (index:number)=>{
+    const saved=cache.get(index)
+    if(saved)return saved
+    const view=render(index)
+    const image=document.createElement('canvas')
+    image.width=view.width
+    image.height=view.height
+    paint(image,view)
+    const frame={image,x:0,y:0,zoom:1}
+    cache.set(index,frame)
+    return frame
+  }
 }
 
 type Progress=(progress:number)=>void

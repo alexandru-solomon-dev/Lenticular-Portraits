@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BookOpen, Check, ChevronDown, ChevronRight, Columns3, Download, FileText, Focus, Grid2X2, Layers3, PanelsTopLeft, Maximize, Minus, Plus, Ruler, Rows3, ScanLine, SlidersHorizontal, Target, Upload, Printer, X } from 'lucide-react'
-import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type Profile } from './model'
+import { initial, makeId, validProfile, pitch, printerPpi, printPlan, fmt, lpiLabel, saveFile, bands, type Frame, type PrintFrame, type Profile } from './model'
 import { PrintFields, VerticalResolution } from './PrintSetup'
 import { calibration, paintSheet } from './calibration'
 import { artworkPdf, calibrationPdf, cellLayout, comparisonPdf, testSheetPdf, type SheetTest, type ArtSettings } from './pdf'
 import { Modal, NumberField, Segments } from './ui'
 import { VisualGuide } from './guide/VisualGuide'
 import { Interlacer } from './Interlacer'
-import { PrintPreview } from './PrintPreview'
+import { PrintPreview, type PreviewProps } from './PrintPreview'
 import { decodeImage } from './layerOutput'
 import { testSets } from './testSets'
 import './style.css'
@@ -17,9 +17,10 @@ import { DepthMap } from './DepthMap'
 
 const key='lenticular-studio.profiles.v1'
 const demo=testSets['10-camellia']
-async function demoFrame(index:number) {
+const demoFrames:Promise<PrintFrame>[]=[]
+function demoFrame(index:number) {
   if(!('images' in demo))throw Error('Missing demo views')
-  return {image:await decodeImage(demo.images[index].url),zoom:1,x:0,y:0}
+  return demoFrames[index]??=decodeImage(demo.images[index].url).then(image=>({image,zoom:1,x:0,y:0}))
 }
 function load() {
   try{
@@ -52,7 +53,7 @@ function App(){
   const [loadingViews,setLoadingViews]=useState(false)
   const currentTest=settings.mode==='grid'?sheet.find(t=>t.cell===settings.paperCell):undefined
   const frames=settings.mode==='grid'?currentTest?.frames??[]:standaloneFrames
-  const currentLayout=currentTest?cellLayout(settings,currentTest):settings
+  const currentLayout=useMemo(()=>currentTest?cellLayout(settings,currentTest):settings,[currentTest,settings])
   function reversePrint(reverseStripes:boolean) {
     if(currentTest)setSheet(old=>old.map(t=>t.cell===currentTest.cell?{...t,reverseStripes}:t))
     else setSettings(old=>({...old,reverseStripes}))
@@ -70,6 +71,18 @@ function App(){
   const [draft,setDraft]=useState(p.name)
   const file=useRef<HTMLInputElement>(null),paper=useRef<HTMLCanvasElement>(null)
   const busy=progress!==null,jobViews=frames.length>=2?frames.length:views
+  const [expanded,setExpanded]=useState(false)
+  useEffect(()=>setExpanded(false),[tab])
+  const frameAt=useMemo(()=> (i:number)=>frames[i],[frames])
+  const preview:PreviewProps=frames.length>=2||tab==='art'&&frames.length===1?{
+    count:frames.length,frameAt,profile:currentTest?.profile??p,layout:currentLayout,
+    sheet:currentTest?sheet:undefined,onReverse:reversePrint,disabled:busy||loadingViews
+  }:{
+    count:demo.count,frameAt:demoFrame,profile:p,disabled:busy||loadingViews,
+    layout:{...settings,mode:'full',width:100,height:150,guides:'off'}
+  }
+  const previewButton=<PrintPreview key={tab} onOpenChange={setExpanded} {...preview}/>
+  const inlinePreview=tab==='art'&&preview.count>=2?{...preview,disabled:expanded||preview.disabled}:undefined
   const marks=useMemo(()=>calibration(p,center,fine,jobViews),[p,center,fine,jobViews])
   useEffect(()=>{if(tab==='cal'&&paper.current)paintSheet(paper.current,marks)},[tab,marks])
   useEffect(()=>{try{localStorage.setItem(key,JSON.stringify({profiles,active}));storageFailed(false)}catch{storageFailed(true)}},[profiles,active])
@@ -95,9 +108,9 @@ function App(){
     setZoom(1)
   }
   const [jobId,setJobId]=useState(0)
-  function sendLayers(next:Frame[]){
+  function sendLayers(next:Frame[],reverseStripes:boolean){
     setStandaloneFrames(next)
-    setSettings(old=>({...old,mode:'full',reverseStripes:false}))
+    setSettings(old=>({...old,mode:'full',reverseStripes}))
     setJobId(id=>id+1)
     setTool('art')
     say(next.length+' views ready. Check the print profile and artwork size before exporting.')
@@ -145,14 +158,11 @@ function App(){
       <button disabled={busy} aria-current={tab==='guide'?'page':undefined} className={tab==='guide'?'chosen':''} onClick={()=>setTool('guide')}><BookOpen/>Visual guide</button></nav>
     <button className="profile-btn" onClick={()=>{setDraft(p.name);open('profile')}}><span className="profile-icon"><SlidersHorizontal size={15}/></span>{p.name}<ChevronDown size={14}/></button></div></header>
     <main>
-    <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendLayers} error={say}/></div>
+    <div hidden={tab!=='layers'}><LayerEditor active={tab==='layers'} profile={p} settings={settings} blocked={busy||loadingViews} hasJob={standaloneFrames.length>0} send={sendLayers} error={say}/></div>
     <div hidden={tab!=='depth'}><DepthMap active={tab==='depth'} profile={p} message={say}/></div>
-    {tab==='layers'||tab==='depth'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
+    {tab==='layers'||tab==='depth'?null:tab==='guide'?<VisualGuide key={guideId} id={guideId} profile={p} centre={center} fine={fine} views={jobViews} preview={previewButton}/>:<><div className="title-row"><div><h1>{tab==='cal'?'Lens calibration':'Image interlacer'}</h1><p>{tab==='cal'?'Find the working pitch of your lens sheet with a measured print.':'Align your views and export an interlaced print at actual size.'}</p></div>
     <div className="layer-actions">
-      {tab==='art'&&<PrintPreview count={frames.length||demo.count} frameAt={frames.length?i=>frames[i]:demoFrame}
-        profile={currentTest?.profile??p} disabled={busy||loadingViews}
-        layout={frames.length?currentLayout:{...settings,mode:'full',width:100,height:150,guides:'off'}}
-        onReverse={frames.length?reversePrint:undefined}/>}
+      {previewButton}
       <button className="primary export" disabled={busy||(tab==='art'&&(loadingViews||(exportSheet?!!invalidTest:!printPlan(p,frames.length).valid)))} onClick={()=>download()}><Download size={17}/>{busy?`Generating ${progress}%`:tab==='cal'?'Export calibration PDF':exportSheet?`Export test sheet (${sheet.length})`:'Export print PDF'}</button>
     </div></div>
     {tab==='cal'?<div className="work-grid"><aside className="stack">
@@ -176,7 +186,8 @@ function App(){
     <li>At your intended viewing distance, tilt across the ridges. Pick the numbered band that switches from dark to light all at once. Use <b>Record measurements</b> to refine or save it.</li></ol><a className="guide-shortcut" href="#guide/read-calibration-sheet">See how to find the working LPI on this sheet</a></section>
     <div className="note"><Printer/><div><strong>Print at actual size</strong><p>Use A4 paper at 100% scale. Check both rulers before reading the pitch bands.</p></div><button onClick={()=>open('guide')} aria-label="Open print guide"><ChevronRight/></button></div></div></div>
     :null}</>}
-    <div hidden={tab!=='art'}><Interlacer key={jobId} frames={frames} setStandaloneFrames={setStandaloneFrames} activeProfile={p} updateProfile={updatePrint} compare={busy||loadingViews?undefined:()=>download(true)} settings={settings} change={setSettings} sheet={sheet} setSheet={setSheet} loading={loadingViews} setLoading={setLoadingViews} error={say}/></div>
+    <div hidden={tab!=='art'}><Interlacer key={jobId} preview={inlinePreview}
+      frames={frames} setStandaloneFrames={setStandaloneFrames} activeProfile={p} updateProfile={updatePrint} compare={busy||loadingViews?undefined:()=>download(true)} settings={settings} change={setSettings} sheet={sheet} setSheet={setSheet} loading={loadingViews} setLoading={setLoadingViews} error={say}/></div>
     <footer><span><i/>Local workspace</span><button onClick={()=>open('guide')}><BookOpen size={15}/>Print guide</button></footer>
     {storageError&&<div className="note">Browser storage is unavailable. Download your profile to keep it.</div>}</main>
     {message&&<div className="toast" role="status">{message}<button className="icon" aria-label="Dismiss message" onClick={()=>say('')}><X size={15}/></button></div>}

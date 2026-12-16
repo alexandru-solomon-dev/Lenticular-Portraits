@@ -4,7 +4,8 @@ import { makeId, printPlan, saveFile, type Frame, type Profile } from './model'
 import { PrintSetup } from './PrintSetup'
 import { alignmentGuides, artworkRect, geometry, gridIndexPdf, type ArtSettings, type Output, type GuideMode, type SheetTest } from './pdf'
 import { renderSample, setGroups, testSets } from './testSets'
-import { Modal, NumberField } from './ui'
+import { Modal, NumberField, Segments } from './ui'
+import { LensViewer, PlacedTest, type PreviewProps } from './PrintPreview'
 
 function SetPreview({id}:{id:string}) {
   const [open,setOpen]=useState(false)
@@ -23,17 +24,8 @@ function SetPreview({id}:{id:string}) {
   </>
 }
 
-function PlacedTest({test,layout}:{test:SheetTest;layout:ArtSettings}) {
-  const g=geometry({...layout,paperCell:test.cell},test.profile,test.frames.length)
-  const guides=alignmentGuides(g,test.profile,test.guides)
-  const frame=test.frames[0],r=artworkRect(frame,g,guides)
-  return <div className="placed-test" style={{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%',width:g.w/210*100+'%',height:g.h/297*100+'%'}}>
-    <img alt={'Test in cell '+test.cell} src={frame.url} style={{left:r.x/g.cols*100+'%',top:r.y/g.rows*100+'%',width:r.width/g.cols*100+'%',height:r.height/g.rows*100+'%'}}/>
-    {guides.rails.map((rail,i)=><span key={i} className={'rail-preview '+test.profile.axis} style={{left:rail.x/g.w*100+'%',top:rail.y/g.h*100+'%',width:rail.w/g.w*100+'%',height:rail.h/g.h*100+'%'}}/>)}
-  </div>
-}
-
 interface InterlacerProps {
+  preview?:PreviewProps
   frames:Frame[]
   setStandaloneFrames:Dispatch<SetStateAction<Frame[]>>
   activeProfile:Profile
@@ -47,12 +39,15 @@ interface InterlacerProps {
   setLoading:(value:boolean)=>void
   error:(s:string)=>void
 }
-export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfile,compare,settings,change,sheet,setSheet,loading,setLoading,error}:InterlacerProps) {
+export function Interlacer({preview,frames,setStandaloneFrames,activeProfile,updateProfile,compare,settings,change,sheet,setSheet,loading,setLoading,error}:InterlacerProps) {
   const [current,select]=useState(0), [opacity,blend]=useState(0),[drag,setDrag]=useState(false)
   const input=useRef<HTMLInputElement>(null),canvas=useRef<HTMLCanvasElement>(null)
   const [setId,chooseSet]=useState(Object.keys(testSets)[0])
   const opening=useRef(false)
   const grid=settings.mode==='grid'
+  const [mode,setMode]=useState<'alignment'|'paper'>('paper')
+  const showAlignment=grid||!preview||mode==='alignment'
+  function selectView(i:number){select(i);if(!grid)setMode('alignment')}
   const selected=grid?sheet.find(t=>t.cell===settings.paperCell):undefined
   const p=selected?.profile??activeProfile
   const guideMode=selected?.guides??settings.guides
@@ -105,7 +100,10 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       saveFile(await gridIndexPdf(settings),`lenticular-index-${settings.gridX}x${settings.gridY}-${settings.width}x${settings.height}mm-A4.pdf`)
     } catch(e) { error((e as Error).message) }
   }
-  const update=(v:Partial<Frame>)=>editFrames(list=>list.map(t=>t.id===f.id?{...t,...v}:t),undefined,true)
+  function update(v:Partial<Frame>){
+    if(!grid)setMode('alignment')
+    editFrames(list=>list.map(t=>t.id===f.id?{...t,...v}:t),undefined,true)
+  }
   useEffect(()=>{
     if(!canvas.current||!f)return
     const c=canvas.current,scale=Math.min(600/g.w,2600/g.h)
@@ -115,7 +113,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     function draw(frame:Frame){const r=artworkRect(frame,g,guides);ctx.drawImage(frame.image,r.x,r.y,r.width,r.height)}
     ctx.fillStyle='white';ctx.fillRect(0,0,g.cols,g.rows);draw(f)
     if(index>0 && opacity>0){ctx.globalAlpha=opacity/100;draw(frames[index-1]);ctx.globalAlpha=1}
-  },[frames,f,index,g,guides,opacity])
+  },[frames,f,index,g,guides,opacity,showAlignment])
   async function loadViews(files:FileList|null,library?:string) {
     if(opening.current || (!library&&!files?.length))return
     opening.current=true
@@ -131,9 +129,10 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
         batch.push({id:makeId(),name,url,image,zoom:1,x:0,y:0})
       }
       if(library){
-        editFrames(()=>batch,library);select(0);blend(0)
+        editFrames(()=>batch,library);select(0);blend(0);setMode('paper')
       } else {
         editFrames(old=>[...old,...batch])
+        if(frames.length<2)setMode('paper')
       }
     }catch(e){if(!library)sources.forEach(f=>URL.revokeObjectURL(f.url));error((e as Error).message)}
     finally{opening.current=false;setLoading(false);if(input.current)input.current.value=''}
@@ -159,7 +158,7 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       <SetPreview id={setId}/></div>}
     <button className={'drop '+(drag?'drag':'')} disabled={loading} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadViews(e.dataTransfer.files)}}><ImagePlus size={24}/><strong>{loading?'Opening images…':'Add images'}</strong><small>Choose files or drop them here</small></button>
     <p className="hint">Arrange views by camera angle. Use 3D print preview to check how the lens shows them and reverse the print direction if needed.</p>
-    {frames.length>0&&<><div className="frames">{frames.map((frame,i)=><button key={frame.id} className={i===index?'active':''} onClick={()=>select(i)}><img src={frame.url} alt=""/><span>{frame.name}</span><small>{i+1}</small></button>)}</div><div className="frame-tools"><button disabled={index===0} onClick={()=>move(-1)} aria-label="Move view earlier"><ChevronUp/></button><button disabled={index===frames.length-1} onClick={()=>move(1)} aria-label="Move view later"><ChevronDown/></button><button aria-label="Remove selected view" onClick={()=>{editFrames(list=>list.filter(t=>t.id!==f.id))}}><Trash2/></button></div></>}
+    {frames.length>0&&<><div className="frames">{frames.map((frame,i)=><button key={frame.id} className={i===index?'active':''} onClick={()=>selectView(i)}><img src={frame.url} alt=""/><span>{frame.name}</span><small>{i+1}</small></button>)}</div><div className="frame-tools"><button disabled={index===0} onClick={()=>move(-1)} aria-label="Move view earlier"><ChevronUp/></button><button disabled={index===frames.length-1} onClick={()=>move(1)} aria-label="Move view later"><ChevronDown/></button><button aria-label="Remove selected view" onClick={()=>{editFrames(list=>list.filter(t=>t.id!==f.id))}}><Trash2/></button></div></>}
     </div></section>
     <section className="card"><div className="card-head"><Crop/><h2>Print layout</h2></div><div className="card-body">
     <label className="field">Output<select aria-label="Output" value={settings.mode} onChange={e=>patch({mode:e.target.value as Output})}><option value="grid">Indexed A4 grid proof</option><option value="strip">Full-scale proof strip</option><option value="full">Finished artwork</option></select><small>{proofHelp[settings.mode]}</small></label>
@@ -179,7 +178,12 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
       `Guides print in the ${edges} margins. Choose Inside artwork if your lens only covers the picture.`}</small></label>
     <p className="hint">Printed area {g.printW.toFixed(2)} × {g.printH.toFixed(2)} mm on A4 · {g.cutW} × {g.cutH} px.</p>
     </div></section></aside>
-    <div className="stack"><section className="card"><div className="card-head"><Layers3/><h2>{grid?'A4 test sheet':'View alignment'}</h2><span className="tag">{grid?sheet.length+' filled':frames.length+' views'}</span></div>
+    <div className="stack"><section className="card">
+    <div className={grid&&preview?'sheet-and-tilt':''}>
+    <div className="art-preview">
+    <div className="card-head"><Layers3/><h2>{grid?'A4 test sheet':'Preview'}</h2><span className="tag">{grid?sheet.length+' filled':frames.length+' views'}</span></div>
+    {!grid&&preview&&<Segments label="Artwork preview" value={mode} onChange={setMode} items={[['alignment','View alignment'],['paper','Paper tilt']]}/>}
+    {showAlignment&&<>
     <div className="art-stage grid-bg">{f||grid?<div className="art-image" style={{aspectRatio:g.grid?'210 / 297':settings.width+'/'+settings.height}}>
     {g.grid&&sheet.filter(t=>t.cell!==settings.paperCell).map(t=><PlacedTest key={t.cell} test={t} layout={settings}/>)}
     {f&&<div className="art-content" style={g.grid?{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%',width:g.w/210*100+'%',height:g.h/297*100+'%'}:undefined}><canvas ref={canvas}/>{settings.mode==='strip'&&<span className="crop-band" style={{left:g.left/g.cols*100+'%',top:g.top/g.rows*100+'%',width:g.cutW/g.cols*100+'%',height:g.cutH/g.rows*100+'%'}}/>}
@@ -189,6 +193,14 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
     }}/>)}</div>}
     {g.grid&&<div className="image-grid" role="group" aria-label="Choose paper cell" style={{inset:`${(297-settings.height)/2/297*100}% ${(210-settings.width)/2/210*100}%`,gridTemplateColumns:`repeat(${settings.gridX},1fr)`,gridTemplateRows:`repeat(${settings.gridY},1fr)`}}>{cells.map(n=><button key={n} aria-label={'Paper cell '+n} disabled={loading} aria-pressed={settings.paperCell===n} onClick={()=>patch({paperCell:n})}><span>{n}</span></button>)}</div>}
     </div>:<div className="empty-art"><div className="empty-icon"><Scan/></div><h3>Add your first two views</h3><p>Use aligned portraits or a sequence of camera angles.</p><button className="btn" onClick={()=>input.current?.click()}><Plus size={15}/>Choose images</button></div>}</div>
+    <div className="preview-foot"><span>{grid?'Cell '+settings.paperCell+' · ':''}{f?'View '+(index+1)+' of '+frames.length:'Empty'}</span>{frames.length>1&&<input aria-label="Scrub views" type="range" min="0" max={frames.length-1} value={index} onChange={e=>select(+e.target.value)}/>}</div>
+    </>}
+    </div>
+    {preview&&(grid||mode==='paper')&&<div className="art-tilt">
+      {grid&&<div className="card-head"><h2>Paper tilt</h2><span className="tag">{p.axis==='vertical'?'Vertical':'Horizontal'} ridges</span></div>}
+      <LensViewer key={preview.onReverse?'artwork':'demo'} {...preview}/>
+    </div>}
+    </div>
     {grid&&<div className="cell-library"><div className="cell-library-head"><strong>Set for cell {settings.paperCell}</strong>
       {selected&&<button className="btn" disabled={loading} onClick={()=>{writeCell(selected.cell,t=>({...t,frames:[]}));select(0);blend(0)}}>Clear cell</button>}</div>
       <p className="hint">Click a cell, then choose its set.</p>
@@ -198,13 +210,13 @@ export function Interlacer({frames,setStandaloneFrames,activeProfile,updateProfi
         {selected?.setId&&testSets[selected.setId].group===group.title&&<SetPreview id={selected.setId}/>}</div>)}
       {invalid.length>0&&<p className="hint warning" role="status">Check cells {invalid.map(t=>t.cell).join(', ')}. Each needs at least two views and one output pixel per view.</p>}
     </div>}
-    <div className="preview-foot"><span>{grid?'Cell '+settings.paperCell+' · ':''}{f?'View '+(index+1)+' of '+frames.length:'Empty'}</span>{frames.length>1&&<input aria-label="Scrub views" type="range" min="0" max={frames.length-1} value={index} onChange={e=>select(+e.target.value)}/>}</div></section>
+    </section>
     {guides.rails.length>0&&<section className="card"><div className="card-head"><Scan/><h2>Mounting alignment</h2></div>
       <ol className="mount-steps"><li>Place the smooth side of the lens against the print. Cover both striped guides at the {edges} and line up the ridges with the fine stripes.</li>
       <li>Tilt gently. Compare the same point along both guides. Rotate the lens a little at a time until both points switch together.</li>
       <li>Slide the sheet across the ridges until the desired view is centred. Check the portrait across its full span before fixing the sheet in place.</li></ol><a className="guide-shortcut" href="#guide/mounting-skew">Compare mounting examples</a>
     </section>}
-    {f&&<section className="card"><div className="card-head"><Scan/><h2>Align selected view</h2></div><div className="card-body range-grid">{([['Zoom','zoom',1,4,0.01],['Horizontal position','x',-1,1,0.01],['Vertical position','y',-1,1,0.01]] as const).map(([title,key,min,max,step])=><label className="field" key={key}>{title}<input type="range" min={min} max={max} step={step} value={f[key]} onChange={e=>update({[key]:+e.target.value})}/></label>)}<label className="field">Previous view overlay<input type="range" disabled={index===0} value={index===0?0:opacity} onChange={e=>blend(+e.target.value)}/><small>On view 2 or later, blend in the preceding view while positioning the subject. The overlay is for alignment only.</small></label></div></section>}
+    {f&&<section className="card"><div className="card-head"><Scan/><h2>Align selected view</h2></div><div className="card-body range-grid">{([['Zoom','zoom',1,4,0.01],['Horizontal position','x',-1,1,0.01],['Vertical position','y',-1,1,0.01]] as const).map(([title,key,min,max,step])=><label className="field" key={key}>{title}<input type="range" min={min} max={max} step={step} value={f[key]} onChange={e=>update({[key]:+e.target.value})}/></label>)}<label className="field">Previous view overlay<input type="range" disabled={index===0} value={index===0?0:opacity} onChange={e=>{selectView(index);blend(+e.target.value)}}/><small>On view 2 or later, blend in the preceding view while positioning the subject. The overlay is for alignment only.</small></label></div></section>}
     </div></div></>
 }
 

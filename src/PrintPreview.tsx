@@ -1,19 +1,30 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Eye, Pause, Play, Repeat2, RotateCcw } from 'lucide-react'
 import { visibleView, type PrintFrame, type Profile } from './model'
-import { alignmentGuides, artworkRect, geometry, type ArtSettings } from './pdf'
-import { Modal } from './ui'
+import { alignmentGuides, artworkRect, geometry, type ArtSettings, type SheetTest } from './pdf'
+import { Modal, Segments } from './ui'
 import './printPreview.css'
 
-interface PreviewProps {
+export interface PreviewProps {
   count:number
   frameAt:(index:number)=>PrintFrame | Promise<PrintFrame>
   profile:Profile
   layout:ArtSettings
+  sheet?:SheetTest[]
   onReverse?:(reverse:boolean)=>void
   disabled?:boolean
   onOpenChange?:(open:boolean)=>void
 }
+
+export const PlacedTest=memo(function PlacedTest({test,layout,index=0}:{test:SheetTest;layout:ArtSettings;index?:number}) {
+  const g=geometry({...layout,paperCell:test.cell},test.profile,test.frames.length)
+  const guides=alignmentGuides(g,test.profile,test.guides)
+  const frame=test.frames[index],r=artworkRect(frame,g,guides)
+  return <div className="placed-test" style={{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%',width:g.w/210*100+'%',height:g.h/297*100+'%'}}>
+    <img alt={'Test in cell '+test.cell} src={frame.url} style={{left:r.x/g.cols*100+'%',top:r.y/g.rows*100+'%',width:r.width/g.cols*100+'%',height:r.height/g.rows*100+'%'}}/>
+    {guides.rails.map((rail,i)=><span key={i} className={'rail-preview '+test.profile.axis} style={{left:rail.x/g.w*100+'%',top:rail.y/g.h*100+'%',width:rail.w/g.w*100+'%',height:rail.h/g.h*100+'%'}}/>)}
+  </div>
+})
 
 function orderLabel(count:number,reversed=false) {
   return (visibleView(0,count,reversed)+1)+' → '+(visibleView(1,count,reversed)+1)
@@ -34,10 +45,11 @@ export function PrintPreview(props:PreviewProps) {
   </>
 }
 
-export function LensViewer({count,frameAt,profile,layout,onReverse,close,disabled}:PreviewProps & {close?:()=>void}) {
+export function LensViewer({count,frameAt,profile,layout,sheet,onReverse,close,disabled}:PreviewProps & {close?:()=>void}) {
   const [position,setPosition]=useState(.18)
   const [playing,setPlaying]=useState(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [demoReverse,setDemoReverse]=useState(false)
+  const [scopeMode,setScopeMode]=useState<'cell'|'sheet'>('cell')
   const [failed,setFailed]=useState(false)
   const canvas=useRef<HTMLCanvasElement>(null)
   const stage=useRef<HTMLDivElement>(null)
@@ -50,7 +62,8 @@ export function LensViewer({count,frameAt,profile,layout,onReverse,close,disable
   const scope=!onReverse?'Camellia demo':g.grid?'Cell '+layout.paperCell:layout.mode==='strip'?'Proof strip':'Artwork'
   const [start,end]=vertical?['Left edge closer','Right edge closer']:['Top edge closer','Bottom edge closer']
   const travel=vertical?'left to right':'top to bottom'
-  const full=layout.mode==='full'
+  const wholeSheet=g.grid&&sheet&&scopeMode==='sheet'
+  const full=layout.mode==='full'||wholeSheet
   const paperWidth=full?210:g.printW,paperHeight=full?297:g.printH
   const aspect=paperWidth/paperHeight
   const width=Math.min(size.width*.84,size.height*.8*aspect)
@@ -127,7 +140,11 @@ export function LensViewer({count,frameAt,profile,layout,onReverse,close,disable
         <div className="lens-shadow" style={{transform:'translateX('+(vertical?tilt*.35:0)+'%) scaleX('+(1-Math.abs(tilt)/160)+')'}}/>
         <div className="lens-paper" style={{width,height:width/aspect,
           transform:vertical?'rotateY('+tilt+'deg)':'rotateX('+(-tilt)+'deg)'}}>
+          {wholeSheet&&sheet.map(test=>test.cell===layout.paperCell?null:
+            <PlacedTest key={test.cell} test={test} layout={layout}
+              index={visibleView(test.profile.axis===profile.axis?position:.5,test.frames.length,test.reverseStripes)}/>)}
           <canvas ref={canvas} aria-label={'Simulated print, view '+(index+1)} style={{
+            ...(wholeSheet?{left:g.pageX/210*100+'%',top:g.pageY/297*100+'%'}:{}),
             width:g.printW/paperWidth*100+'%',height:g.printH/paperHeight*100+'%'}}/>
           {full&&!guides.inside&&guides.rails.map((r,i)=><span key={i} className="lens-rail" style={{
             left:(g.pageX+r.x)/paperWidth*100+'%',top:(g.pageY+r.y)/paperHeight*100+'%',
@@ -135,16 +152,18 @@ export function LensViewer({count,frameAt,profile,layout,onReverse,close,disable
           <div className="lens-gloss" style={{backgroundPosition:vertical?position*100+'% 50%':'50% '+position*100+'%'}}/>
         </div>
         {failed&&<p role="alert">Could not load the preview.</p>}
-        {!close&&<span className="lens-readout">View {index+1} / {count}</span>}
+        {!close&&<span className="lens-readout">{(g.grid||!onReverse)&&scope+' · '}View {index+1} / {count}</span>}
       </div>
       <div className="lens-controls">
         {close&&<div className="lens-meta"><strong>{scope}</strong><span>View {index+1} of {count}</span></div>}
+        {g.grid&&sheet&&<Segments label="Paper tilt area" value={scopeMode} onChange={setScopeMode}
+          items={[['cell',scope],['sheet','Full sheet']]}/>}
         {close&&<p>Drag {vertical?'left or right':'up or down'} to tilt the paper. Each step shows one printed view.</p>}
         <div className="lens-player">
-          <button className="btn" aria-label={playing?'Pause preview':'Play preview'} disabled={failed}
+          <button className="btn" aria-label={playing?'Pause preview':'Play preview'} disabled={failed||disabled}
             onClick={()=>setPlaying(!playing)}>{playing?<Pause size={16}/>:<Play size={16}/>}</button>
           <div>
-            <input type="range" aria-label="Paper tilt" min={0} max={1} step="any" value={position}
+            <input type="range" aria-label="Paper tilt" min={0} max={1} step="any" value={position} disabled={disabled}
               aria-valuetext={'View '+(index+1)+' of '+count}
               onChange={e=>{setPlaying(false);setPosition(+e.target.value)}}
               onKeyDown={e=>{
@@ -158,20 +177,20 @@ export function LensViewer({count,frameAt,profile,layout,onReverse,close,disable
               }}/>
             <div className="lens-ticks"><span>{start}</span><span>{end}</span></div>
           </div>
-          <button className="icon" aria-label="Face paper forward" title="Face paper forward" onClick={()=>{setPlaying(false);setPosition(.5)}}><RotateCcw size={16}/></button>
+          <button className="icon" aria-label="Face paper forward" title="Face paper forward" disabled={disabled} onClick={()=>{setPlaying(false);setPosition(.5)}}><RotateCcw size={16}/></button>
         </div>
         {close&&<div className="mini-rule"/>}
         {close&&<div className="lens-meta"><strong>Moving {travel}</strong>
           <b>{orderLabel(count,reversed)}</b></div>}
         <label className="lens-reverse"><Repeat2 size={17}/>Reverse print direction
           {!close&&<span>{orderLabel(count,reversed)}</span>}
-          <input type="checkbox" checked={reversed} onChange={e=>(onReverse??setDemoReverse)(e.target.checked)}/>
+          <input type="checkbox" checked={reversed} disabled={disabled} onChange={e=>(onReverse??setDemoReverse)(e.target.checked)}/>
         </label>
         {close?<><p>{!onReverse?'Demo only. Load your views to set the export direction.':
           'Applies to '+(g.grid?'cell '+layout.paperCell+' only':'this export')+'. Source views stay in their original order.'}</p>
         <p className="lens-advice">{vertical?'For natural depth, nearby objects should move left against the background as you move right.':'Horizontal ridges change views vertically. Use vertical ridges for left-to-right depth.'} Check alignment and ghosting on a printed proof.</p>
         <button className="primary" onClick={close}>Done</button></>:
-        <p>Drag the paper {vertical?'left or right':'up or down'} to tilt it. Reversing the views also changes the exported print.</p>}
+        <p>Drag the paper {vertical?'left or right':'up or down'} to tilt it. {!onReverse?'Add two or more views to preview your images.':g.grid?'Reversing affects only cell '+layout.paperCell+'.':'Reversing the views also changes the exported print.'}</p>}
       </div>
     </div>
 }
